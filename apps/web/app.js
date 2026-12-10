@@ -1,5 +1,21 @@
+import {
+  enqueueOfflineEvent,
+  flushOfflineQueue,
+  notifySyncStatus,
+  setSyncStatusListener,
+  startAutoSync,
+} from './offline-queue.js';
+import { initOnboardingView } from './views/onboarding.js';
+import { initPlanView } from './views/plan.js';
+import { initStudyView } from './views/study.js';
+
 let ctx = null;
-let deviceSeq = 100;
+let studyView = null;
+let planView = null;
+
+function getCtx() {
+  return ctx;
+}
 
 async function apiFetch(path, options = {}) {
   const headers = {
@@ -28,6 +44,47 @@ function statePill(state) {
   return '<span class="pill">Não iniciada</span>';
 }
 
+function openPortfolioWindow(html, autoPrint = false) {
+  const win = window.open('', '_blank');
+  if (!win) {
+    if (autoPrint) window.print();
+    return;
+  }
+  const printableHtml = html.replace(
+    '</head>',
+    `<style>
+      body{font-family:system-ui,sans-serif;max-width:900px;margin:2rem auto;padding:0 1rem;color:#16202a}
+      table{width:100%;border-collapse:collapse;margin-top:1rem}
+      th,td{border:1px solid #d0d7de;padding:0.45rem 0.6rem;text-align:left}
+      th{background:#f6f8fa}
+      .no-print{margin-bottom:1rem}
+      @media print{.no-print{display:none}}
+    </style></head>`,
+  ).replace(
+    '<body>',
+    `<body><div class="no-print"><button onclick="window.print()" style="padding:0.5rem 1rem;cursor:pointer;">Exportar PDF / Imprimir</button></div>`,
+  );
+  win.document.open();
+  win.document.write(printableHtml);
+  win.document.close();
+  if (autoPrint) {
+    win.focus();
+    setTimeout(() => win.print(), 200);
+  }
+}
+
+async function generateReportForStudent(studentId, autoPrint = false) {
+  const end = ctx.referenceDate;
+  const start = new Date(Date.parse(`${end}T00:00:00Z`) - 30 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const res = await apiFetch(`/v1/students/${studentId}/reports`, {
+    method: 'POST',
+    body: JSON.stringify({ periodStart: start, periodEnd: end }),
+  });
+  openPortfolioWindow(res.html, autoPrint);
+}
+
 async function loadDashboard() {
   const dash = await apiFetch(
     `/v1/families/${ctx.familyId}/dashboard?reference_date=${ctx.referenceDate}`,
@@ -54,7 +111,7 @@ async function loadDashboard() {
           `/v1/families/${ctx.familyId}/plan-runs/${btn.dataset.run}/resolve`,
           { method: 'POST', body: JSON.stringify({ optionKind: btn.dataset.kind }) },
         );
-        await loadDashboard();
+        await refreshAllViews();
       });
     });
   } else {
@@ -93,6 +150,10 @@ async function loadDashboard() {
             .map((a) => `<li><strong>${a.title}</strong><div class="muted">${a.description}</div></li>`)
             .join('')}
         </ul>
+        <div style="margin-top:0.75rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
+          <button type="button" class="btn-secondary btn-gen-report" data-st="${st.studentId}">Gerar portfólio</button>
+          <button type="button" class="btn-secondary btn-pdf-report" data-st="${st.studentId}">Exportar PDF</button>
+        </div>
         ${
           st.weeklyDigestCount > 0
             ? `<p class="muted">+ ${st.weeklyDigestCount} item(ns) agrupados no resumo semanal.</p>`
@@ -102,9 +163,21 @@ async function loadDashboard() {
     `,
     )
     .join('');
+
+  grid.querySelectorAll('.btn-gen-report').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      void generateReportForStudent(btn.dataset.st, false);
+    });
+  });
+  grid.querySelectorAll('.btn-pdf-report').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      void generateReportForStudent(btn.dataset.st, true);
+    });
+  });
 }
 
 async function loadMilestones(studentId) {
+  if (!studentId) return;
   const map = await apiFetch(`/v1/students/${studentId}/milestones`);
   const listEl = document.getElementById('milestones-list');
   listEl.innerHTML = `
@@ -143,11 +216,12 @@ async function loadMediationCard(cvId, skillKey) {
         .join('')}</ul>
     `;
   } catch {
-    view.innerHTML = `<p class="muted">Ainda não há Cartão de Mediação publicado para <strong>${skillKey}</strong> no seed piloto.</p>`;
+    view.innerHTML = `<p class="muted">Ainda não há Cartão de Mediação publicado para <strong>${skillKey}</strong>.</p>`;
   }
 }
 
 async function loadFluency(studentId) {
+  if (!studentId) return;
   const rep = await apiFetch(`/v1/students/${studentId}/fluency`);
   const el = document.getElementById('fluency-history');
   const adaptBadge = rep.needsReadingAdaptation
@@ -167,33 +241,124 @@ async function loadFluency(studentId) {
   `;
 }
 
-async function sha256Hex(str) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+function populateStudentSelectors() {
+  const optionsHtml = ctx.students
+    .map((s) => `<option value="${s.id}">${s.displayName} (${s.gradeLevel}º ano)</option>`)
+    .join('');
+  for (const id of ['milestone-student-select', 'fluency-student-select', 'study-student-select']) {
+    const sel = document.getElementById(id);
+    if (sel) sel.innerHTML = optionsHtml;
+  }
+  const calSel = document.getElementById('calendar-student-select');
+  if (calSel) {
+    calSel.innerHTML = `<option value="">Toda a família</option>${optionsHtml}`;
+  }
 }
 
-function canonicalize(v) {
-  if (v === null || typeof v !== 'object') return JSON.stringify(v);
-  if (Array.isArray(v)) return `[${v.map((x) => (x === undefined ? 'null' : canonicalize(x))).join(',')}]`;
-  return `{${Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => `${JSON.stringify(k)}:${canonicalize(v[k])}`).join(',')}}`;
+async function refreshAllViews() {
+  populateStudentSelectors();
+  const firstId = ctx.students[0]?.id;
+  await Promise.all([
+    loadDashboard(),
+    loadMilestones(firstId),
+    loadFluency(firstId),
+    studyView ? studyView.loadStudy(firstId, null) : Promise.resolve(),
+    planView ? planView.loadPlan() : Promise.resolve(),
+  ]);
+}
+
+function switchTab(tabName) {
+  document.querySelectorAll('.tab').forEach((t) => {
+    t.classList.toggle('active', t.dataset.tab === tabName);
+  });
+  document.querySelectorAll('.tab-panel').forEach((p) => {
+    p.classList.toggle('active', p.id === `tab-${tabName}`);
+  });
 }
 
 async function init() {
+  if ('serviceWorker' in navigator) {
+    void navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+
+  const badge = document.getElementById('sync-status-badge');
+  const syncNowBtn = document.getElementById('btn-sync-now');
+  setSyncStatusListener(({ pendingCount, online, syncing, lastError }) => {
+    if (syncing) {
+      badge.className = 'pill amber';
+      badge.textContent = `Sincronizando (${pendingCount})...`;
+    } else if (!online) {
+      badge.className = 'pill amber';
+      badge.textContent = `${pendingCount} pendentes / offline`;
+    } else if (pendingCount > 0) {
+      badge.className = 'pill amber';
+      badge.textContent = lastError
+        ? `${pendingCount} pendentes · erro de sync`
+        : `${pendingCount} pendentes · online`;
+    } else {
+      badge.className = 'pill ok';
+      badge.textContent = 'Online · 0 pendentes';
+    }
+    syncNowBtn.classList.toggle('hidden', pendingCount === 0);
+  });
+
+  syncNowBtn.addEventListener('click', () => {
+    void flushOfflineQueue(getCtx, () => refreshAllViews());
+  });
+
+  const loadDemoCtx = async () => {
+    const bootRes = await fetch('/v1/dev/bootstrap');
+    ctx = await bootRes.json();
+    await refreshAllViews();
+  };
+
   const bootRes = await fetch('/v1/dev/bootstrap');
   ctx = await bootRes.json();
 
-  for (const id of ['milestone-student-select', 'fluency-student-select']) {
-    const sel = document.getElementById(id);
-    sel.innerHTML = ctx.students
-      .map((s) => `<option value="${s.id}">${s.displayName} (${s.gradeLevel}º ano)</option>`)
-      .join('');
+  const calForm = document.getElementById('calendar-form');
+  if (calForm) {
+    calForm.querySelector('input[name="dateFrom"]').value = ctx.referenceDate;
+    calForm.querySelector('input[name="dateTo"]').value = ctx.referenceDate;
   }
 
+  studyView = initStudyView({
+    getCtx,
+    apiFetch,
+    statePill,
+    onAfterSync: () => refreshAllViews(),
+  });
+  planView = initPlanView({
+    getCtx,
+    apiFetch,
+    onPlanChanged: () => loadDashboard(),
+  });
+  initOnboardingView({
+    onFamilyCreated: async (created) => {
+      ctx = {
+        accountId: created.accountId,
+        familyId: created.familyId,
+        guardianId: created.guardianId,
+        curriculumVersionId: created.curriculumVersionId,
+        referenceDate: ctx.referenceDate,
+        students: created.students,
+      };
+      await refreshAllViews();
+      switchTab('dashboard');
+    },
+    onResetDemo: async () => {
+      await loadDemoCtx();
+      switchTab('dashboard');
+    },
+  });
+
   document.getElementById('milestone-student-select').addEventListener('change', (e) => {
-    loadMilestones(e.target.value);
+    void loadMilestones(e.target.value);
   });
   document.getElementById('fluency-student-select').addEventListener('change', (e) => {
-    loadFluency(e.target.value);
+    void loadFluency(e.target.value);
+  });
+  document.getElementById('btn-print-dashboard').addEventListener('click', () => {
+    window.print();
   });
 
   document.getElementById('fluency-form').addEventListener('submit', async (e) => {
@@ -201,14 +366,9 @@ async function init() {
     const form = e.currentTarget;
     const fd = new FormData(form);
     const studentId = document.getElementById('fluency-student-select').value;
-    const nowIso = new Date().toISOString();
-    const envelope = {
-      event_id: crypto.randomUUID(),
+    await enqueueOfflineEvent({
       event_table: 'fluency_events',
       student_id: studentId,
-      device_id: 'web-parent-demo',
-      device_seq: deviceSeq++,
-      occurred_at_device: nowIso,
       payload: {
         text_key: String(fd.get('text_key')),
         words_read: Number(fd.get('words_read')),
@@ -216,34 +376,22 @@ async function init() {
         duration_sec: Number(fd.get('duration_sec')),
         guardian_id: ctx.guardianId,
       },
-    };
-    const payload_hash = await sha256Hex(canonicalize(envelope));
-    await apiFetch('/v1/sync/events', {
-      method: 'POST',
-      body: JSON.stringify({
-        device_id: 'web-parent-demo',
-        device_clock_at_send: nowIso,
-        client_rules_version: '1.1.0',
-        app_version: 'web-0.1.0',
-        events: [{ ...envelope, payload_hash }],
-      }),
     });
-    document.getElementById('fluency-feedback').textContent = 'Leitura sincronizada com sucesso.';
+    const res = await flushOfflineQueue(getCtx, () => refreshAllViews());
+    document.getElementById('fluency-feedback').textContent =
+      res.pending === 0
+        ? 'Leitura sincronizada com sucesso.'
+        : `Salva offline (${res.pending} pendente(s) na fila).`;
     await loadFluency(studentId);
   });
 
   document.querySelectorAll('.tab').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
-      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
-      tab.classList.add('active');
-      document.getElementById(`tab-${tab.dataset.tab}`).classList.add('active');
-    });
+    tab.addEventListener('click', () => switchTab(tab.dataset.tab));
   });
 
-  await loadDashboard();
-  await loadMilestones(ctx.students[0].id);
-  await loadFluency(ctx.students[0].id);
+  startAutoSync(getCtx, () => refreshAllViews());
+  await notifySyncStatus();
+  await refreshAllViews();
 }
 
 init().catch((err) => {

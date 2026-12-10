@@ -15,11 +15,20 @@
         <p class="subtitle">GPS Educacional Familiar · Base Inegociável (Anel 1)</p>
       </div>
     </div>
-    <nav class="tabs" aria-label="Navegação principal">
-      <button class="tab active" data-tab="dashboard">Painel Semanal</button>
-      <button class="tab" data-tab="milestones">Marcos &amp; Mediação</button>
-      <button class="tab" data-tab="fluency">Fluência (PCPM)</button>
-    </nav>
+    <div class="topbar-right">
+      <div class="sync-status-wrap">
+        <span id="sync-status-badge" class="pill ok">Online · 0 pendentes</span>
+        <button id="btn-sync-now" type="button" class="btn-secondary hidden">Sincronizar</button>
+      </div>
+      <nav class="tabs" aria-label="Navegação principal">
+        <button class="tab active" data-tab="dashboard">Painel Semanal</button>
+        <button class="tab" data-tab="study">Estudar</button>
+        <button class="tab" data-tab="plan">Plano</button>
+        <button class="tab" data-tab="milestones">Marcos &amp; Mediação</button>
+        <button class="tab" data-tab="fluency">Fluência (PCPM)</button>
+        <button class="tab" data-tab="onboarding">Cadastro</button>
+      </nav>
+    </div>
   </header>
 
   <main class="container">
@@ -29,14 +38,83 @@
     <section id="tab-dashboard" class="tab-panel active">
       <div class="section-header">
         <h2>Visão Multi-Filhos &amp; Mediação Compartilhada</h2>
-        <span id="ref-date" class="pill"></span>
+        <div style="display:flex;gap:0.5rem;align-items:center;">
+          <button type="button" id="btn-print-dashboard" class="btn-secondary">Exportar PDF (Painel)</button>
+          <span id="ref-date" class="pill"></span>
+        </div>
       </div>
 
       <div id="mediation-bar" class="card mediation-card"></div>
       <div id="students-grid" class="students-grid"></div>
     </section>
 
-    <!-- ABA 2: MAPA DE MARCOS E CARTÃO DE MEDIAÇÃO -->
+    <!-- ABA 2: ESTUDAR (TRILHA, DIAGNÓSTICO E OFFLINE-FIRST) -->
+    <section id="tab-study" class="tab-panel">
+      <div class="section-header">
+        <h2>Trilha &amp; Atividades do Estudante</h2>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+          <select id="study-student-select" aria-label="Selecionar estudante"></select>
+          <select id="study-context-select" aria-label="Contexto de estudo">
+            <option value="PRACTICE">Prática Guiada</option>
+            <option value="CHECKPOINT">Checkpoint</option>
+            <option value="DIAGNOSTIC">Diagnóstico de Entrada</option>
+            <option value="REVIEW">Revisão</option>
+          </select>
+        </div>
+      </div>
+      <div class="split-layout">
+        <div id="study-skills-list" class="card"></div>
+        <div id="study-runner" class="card"></div>
+      </div>
+    </section>
+
+    <!-- ABA 3: PLANO FAMILIAR E CALENDÁRIO -->
+    <section id="tab-plan" class="tab-panel">
+      <div class="section-header">
+        <h2>Plano Semanal &amp; Folgas Neutras</h2>
+      </div>
+      <div id="plan-mediation-summary" class="card"></div>
+      <div class="split-layout">
+        <div>
+          <div id="plan-students-grid"></div>
+        </div>
+        <div>
+          <form id="calendar-form" class="card form-card">
+            <h3>Declarar Folga / Evento de Calendário</h3>
+            <label>
+              Aplicar para
+              <select id="calendar-student-select" name="studentId">
+                <option value="">Toda a família</option>
+              </select>
+            </label>
+            <label>
+              Tipo
+              <select name="kind" required>
+                <option value="DAY_OFF">Folga do dia (DAY_OFF)</option>
+                <option value="VACATION">Férias (VACATION)</option>
+                <option value="ILLNESS">Saúde (ILLNESS)</option>
+                <option value="TRAVEL">Viagem (TRAVEL)</option>
+              </select>
+            </label>
+            <label>
+              Data início
+              <input type="date" name="dateFrom" required />
+            </label>
+            <label>
+              Data fim
+              <input type="date" name="dateTo" required />
+            </label>
+            <button type="submit" class="btn-primary">Salvar folga e replanejar</button>
+          </form>
+          <div class="card">
+            <h3>Folgas Registradas</h3>
+            <div id="calendar-events-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 4: MAPA DE MARCOS E CARTÃO DE MEDIAÇÃO -->
     <section id="tab-milestones" class="tab-panel">
       <div class="section-header">
         <h2>Mapa de Marcos (Anel 1 · 1º ao 5º ano)</h2>
@@ -50,7 +128,7 @@
       </div>
     </section>
 
-    <!-- ABA 3: FLUÊNCIA LEITORA (PCPM) -->
+    <!-- ABA 5: FLUÊNCIA LEITORA (PCPM) -->
     <section id="tab-fluency" class="tab-panel">
       <div class="section-header">
         <h2>Protocolo de Fluência Leitora (PCPM · 1 min, sem áudio)</h2>
@@ -87,7 +165,48 @@
         <div id="fluency-history" class="card"></div>
       </div>
     </section>
+
+    <!-- ABA 6: ONBOARDING FAMILIAR E CONSENTIMENTO LGPD/ECA -->
+    <section id="tab-onboarding" class="tab-panel">
+      <div class="section-header">
+        <h2>Cadastro Familiar Multi-Filhos (LGPD / ECA Digital)</h2>
+        <button type="button" id="btn-reset-demo" class="btn-secondary">Usar família demo</button>
+      </div>
+      <form id="onboarding-form" class="card form-card">
+        <label>
+          Capacidade semanal de mediação do responsável (minutos)
+          <input type="number" name="weeklyMediationMinutes" min="0" max="10080" value="360" required />
+        </label>
+
+        <h3>Estudantes</h3>
+        <div id="onboarding-students-list"></div>
+        <button type="button" id="btn-add-student-row" class="btn-secondary" style="margin-bottom:1rem;">+ Adicionar outro filho</button>
+
+        <div class="card" style="background:var(--bg);">
+          <label style="display:flex;gap:0.5rem;align-items:flex-start;margin:0;">
+            <input type="checkbox" name="consentAccepted" required style="width:auto;margin-top:0.2rem;" />
+            <span>
+              Declaro que sou o responsável legal e registro consentimento explícito (LGPD / ECA Digital, Política 2026.1) para o acompanhamento pedagógico dos menores cadastrados, ciente de que nenhum dado clínico é coletado.
+            </span>
+          </label>
+        </div>
+
+        <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
+          <button type="submit" class="btn-primary">Cadastrar família e iniciar plano</button>
+          <span id="onboarding-feedback" class="muted"></span>
+        </div>
+      </form>
+    </section>
   </main>
+
+  <!-- MODAL OBRIGATÓRIO DE RESOLUÇÃO DE PLANO INVIÁVEL -->
+  <div id="plan-resolution-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="plan-modal-title">
+    <div class="modal-card card">
+      <h3 id="plan-modal-title">Resolução Explícita de Cronograma (3 Opções)</h3>
+      <p class="muted">A carga planejada excedeu a disponibilidade declarada. Escolha uma das 3 opções para destravar o replanejamento sem cortes silenciosos:</p>
+      <div id="plan-resolution-options"></div>
+    </div>
+  </div>
 
   <footer class="footer">
     <p>Registro familiar de acompanhamento pedagógico — sem valor de certificação oficial (PRD v1.1 §1.4).</p>
