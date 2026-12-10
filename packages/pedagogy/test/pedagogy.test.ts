@@ -53,10 +53,11 @@ describe('packages/pedagogy (seed Ring 1, Cartões de Mediação, Mapa de Marcos
   it('semeia currículo piloto do Anel 1 (1º–5º ano) sem ciclos e atende endpoints HTTP de marcos, fluência e cartões', async () => {
     const db = await createMigratedDb();
     const seed = await seedPilotRing1Curriculum(db, '1.0.0');
-    assert.ok(seed.skillsInserted >= 15);
-    assert.ok(seed.edgesInserted >= 10);
+    assert.ok(seed.skillsInserted >= 20);
+    assert.ok(seed.edgesInserted >= 14);
+    assert.ok(seed.itemsInserted >= seed.skillsInserted * 5);
     assert.equal(seed.fluencyTextsInserted, 5);
-    assert.equal(seed.mediationCardsInserted, 2);
+    assert.equal(seed.mediationCardsInserted, seed.skillsInserted);
 
     const accountId = '13000000-0000-4000-8000-000000000001';
     const familyId = '23000000-0000-4000-8000-000000000001';
@@ -119,7 +120,7 @@ describe('packages/pedagogy (seed Ring 1, Cartões de Mediação, Mapa de Marcos
 
     const map = await getMilestoneMapForStudent(db, studentId, 3);
     assert.equal(map.gradeFilter, 3);
-    assert.equal(map.totalMilestones, 3);
+    assert.ok(map.totalMilestones >= 4);
 
     const flu = await getFluencyHistory(db, studentId);
     assert.equal(flu.entries.length, 1);
@@ -137,7 +138,7 @@ describe('packages/pedagogy (seed Ring 1, Cartões de Mediação, Mapa de Marcos
       const mRes = await fetch(`${baseUrl}/v1/students/${studentId}/milestones?grade=3`, { headers });
       assert.equal(mRes.status, 200);
       const mBody = (await mRes.json()) as StudentMilestoneMap;
-      assert.equal(mBody.totalMilestones, 3);
+      assert.ok(mBody.totalMilestones >= 4);
 
       const fRes = await fetch(`${baseUrl}/v1/students/${studentId}/fluency`, { headers });
       assert.equal(fRes.status, 200);

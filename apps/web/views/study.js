@@ -73,7 +73,7 @@ export function initStudyView({ getCtx, apiFetch, statePill, onAfterSync }) {
           .map(
             (opt) =>
               `<button type="button" class="milestone-btn study-option-btn" data-opt="${opt.optionKey}">
-                <span><strong>${opt.optionKey})</strong> ${opt.label || opt.text || opt.feedbackText || opt.optionKey}</span>
+                <span><strong>${opt.optionKey})</strong> ${item.content?.options?.[opt.optionKey] || opt.label || opt.text || opt.optionKey}</span>
               </button>`,
           )
           .join('')}
