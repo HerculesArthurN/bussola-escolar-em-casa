@@ -159,4 +159,95 @@ export interface ResolvePlanRunResponseBody {
   options: [ViabilityOption, ViabilityOption, ViabilityOption] | null;
 }
 
+export interface CreateFamilyStudentInput {
+  displayName: string;
+  birthDate: string;
+  gradeLevel: number;
+  mode: 'FULL_HOMESCHOOL' | 'SCHOOL_COMPLEMENT';
+  timezone?: string;
+  goalTrack?: 'FOUNDATION' | 'ENEM_SISU' | 'CUSTOM_EXAM';
+  accessibilityPrefs?: Record<string, unknown>;
+}
+
+export interface CreateFamilyRequestBody {
+  authSubject?: string;
+  planTier?: 'FREE_DIAGNOSTIC' | 'FAMILY_STANDARD' | 'FAMILY_PLUS';
+  weeklyMediationMinutes: number;
+  consent: {
+    accepted: boolean;
+    policyVersion?: string;
+    scopes?: Array<'CORE' | 'EVIDENCE_PHOTOS' | 'AI_PROCESSING' | 'NOTIFICATIONS'>;
+  };
+  students: CreateFamilyStudentInput[];
+}
+
+export interface CreateFamilyResponseBody {
+  accountId: string;
+  familyId: string;
+  guardianId: string;
+  curriculumVersionId: string;
+  consentRecordedAt: string;
+  students: Array<{
+    id: string;
+    displayName: string;
+    birthDate: string;
+    gradeLevel: number;
+    mode: 'FULL_HOMESCHOOL' | 'SCHOOL_COMPLEMENT';
+    timezone: string;
+    goalTrack: 'FOUNDATION' | 'ENEM_SISU' | 'CUSTOM_EXAM';
+  }>;
+}
+
+export interface StudentSkillStatus {
+  skillId: string;
+  skillKey: string;
+  subject: string;
+  axis: string;
+  targetGrade: number;
+  defaultRing: 'RING_1' | 'RING_2' | 'RING_3';
+  isMilestone: boolean;
+  masteryState: SkillMasteryState['state'];
+  provisionalOrigin: SkillMasteryState['provisionalOrigin'];
+  dueAt: string | null;
+  isUnlocked: boolean;
+  viaOverride: boolean;
+  blockingSkillKeys: string[];
+  activeDetours: DetourRun[];
+}
+
+export interface NextLearningItem {
+  itemKey: string;
+  itemRevision: number;
+  skillId: string;
+  skillKey: string;
+  subject: string;
+  targetGrade: number;
+  curriculumVersionId: string;
+  format: string;
+  isContextualized: boolean;
+  allowedContexts: string[];
+  expectedDurationMs: number;
+  content: Record<string, unknown>;
+  options: Array<{
+    optionKey: string;
+    isCorrect: boolean;
+    feedbackText: string;
+  }>;
+}
+
+export interface CreateGatingOverrideRequestBody {
+  skillKey: string;
+  reason: string;
+  action?: 'GRANT' | 'REVOKE';
+}
+
+export interface CreateCalendarEventRequestBody {
+  studentId?: string | null;
+  action: 'ADD' | 'CANCEL';
+  cancelsEventId?: string | null;
+  kind?: 'DAY_OFF' | 'VACATION' | 'ILLNESS' | 'TRAVEL';
+  dateFrom?: string;
+  dateTo?: string;
+}
+
 export type { PersistedEffectRecord, PlanBlockType };

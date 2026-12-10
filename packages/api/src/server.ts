@@ -10,6 +10,14 @@ import {
 } from '../../reports/src/index.ts';
 import type { SqlExecutor } from '../../projector/src/index.ts';
 import { getFamilyDashboard } from './dashboard.ts';
+import { handleCreateCalendarEvent, handleGetFamilyPlan } from './family-plan.ts';
+import { handleCreateFamily, handleGetFamily } from './onboarding.ts';
+import {
+  assertStudentInFamily,
+  handleCreateGatingOverride,
+  handleGetNextItems,
+  handleGetStudentSkills,
+} from './student-learning.ts';
 import {
   handleAckAlert,
   handleGetSyncState,
@@ -19,6 +27,9 @@ import {
 } from './sync.ts';
 import {
   ApiHttpError,
+  type CreateCalendarEventRequestBody,
+  type CreateFamilyRequestBody,
+  type CreateGatingOverrideRequestBody,
   type ResolvePlanRunRequestBody,
   type SyncEventsRequestBody,
 } from './types.ts';
@@ -103,6 +114,45 @@ export function createApiHandler(db: SqlExecutor, options: ApiServerOptions = {}
       const url = new URL(req.url ?? '/', 'http://localhost');
       const path = url.pathname;
 
+      if (method === 'POST' && path === '/v1/families') {
+        const body = await readJsonBody<CreateFamilyRequestBody>(req);
+        const out = await handleCreateFamily(db, body);
+        sendJson(res, 201, out);
+        return;
+      }
+
+      const familyMatch = /^\/v1\/families\/([^/]+)$/.exec(path);
+      if (method === 'GET' && familyMatch) {
+        const familyId = familyMatch[1]!;
+        const auth = await authenticateGuardian(db, req, familyId);
+        const out = await handleGetFamily(db, auth.familyId);
+        sendJson(res, 200, out);
+        return;
+      }
+
+      const planMatch = /^\/v1\/families\/([^/]+)\/plan$/.exec(path);
+      if (method === 'GET' && planMatch) {
+        const familyId = planMatch[1]!;
+        const auth = await authenticateGuardian(db, req, familyId);
+        const referenceDate =
+          url.searchParams.get('reference_date') ??
+          options.defaultDashboardDate ??
+          new Date().toISOString().slice(0, 10);
+        const out = await handleGetFamilyPlan(db, auth.familyId, referenceDate);
+        sendJson(res, 200, out);
+        return;
+      }
+
+      const calMatch = /^\/v1\/families\/([^/]+)\/calendar-events$/.exec(path);
+      if (method === 'POST' && calMatch) {
+        const familyId = calMatch[1]!;
+        const auth = await authenticateGuardian(db, req, familyId);
+        const body = await readJsonBody<CreateCalendarEventRequestBody>(req);
+        const out = await handleCreateCalendarEvent(db, auth.familyId, auth.accountId, body, options);
+        sendJson(res, 200, out);
+        return;
+      }
+
       if (method === 'POST' && path === '/v1/sync/events') {
         const auth = await authenticateGuardian(db, req);
         const body = await readJsonBody<SyncEventsRequestBody>(req);
@@ -158,19 +208,45 @@ export function createApiHandler(db: SqlExecutor, options: ApiServerOptions = {}
       if (method === 'GET' && milestoneMatch) {
         const studentId = milestoneMatch[1]!;
         const auth = await authenticateGuardian(db, req);
-        const stCheck = await db.query<{ family_id: string }>(
-          `SELECT family_id FROM students WHERE id = $1`,
-          [studentId],
-        );
-        if (!stCheck.rows[0]) {
-          throw new ApiHttpError(404, 'STUDENT_NOT_FOUND', 'Estudante não encontrado');
-        }
-        if (stCheck.rows[0].family_id !== auth.familyId) {
-          throw new ApiHttpError(403, 'FORBIDDEN', 'Estudante pertence a outra família');
-        }
+        await assertStudentInFamily(db, studentId, auth.familyId);
         const gradeParam = url.searchParams.get('grade');
         const gradeFilter = gradeParam ? Number(gradeParam) : null;
         const out = await getMilestoneMapForStudent(db, studentId, gradeFilter);
+        sendJson(res, 200, out);
+        return;
+      }
+
+      const skillsMatch = /^\/v1\/students\/([^/]+)\/skills$/.exec(path);
+      if (method === 'GET' && skillsMatch) {
+        const studentId = skillsMatch[1]!;
+        const auth = await authenticateGuardian(db, req);
+        const out = await handleGetStudentSkills(db, auth.familyId, studentId);
+        sendJson(res, 200, out);
+        return;
+      }
+
+      const nextItemsMatch = /^\/v1\/students\/([^/]+)\/next-items$/.exec(path);
+      if (method === 'GET' && nextItemsMatch) {
+        const studentId = nextItemsMatch[1]!;
+        const auth = await authenticateGuardian(db, req);
+        const context = url.searchParams.get('context');
+        const skillKey = url.searchParams.get('skill_key');
+        const limitParam = url.searchParams.get('limit');
+        const out = await handleGetNextItems(db, auth.familyId, studentId, {
+          context,
+          skillKey,
+          ...(limitParam ? { limit: Number(limitParam) } : {}),
+        });
+        sendJson(res, 200, out);
+        return;
+      }
+
+      const overrideMatch = /^\/v1\/students\/([^/]+)\/gating-overrides$/.exec(path);
+      if (method === 'POST' && overrideMatch) {
+        const studentId = overrideMatch[1]!;
+        const auth = await authenticateGuardian(db, req);
+        const body = await readJsonBody<CreateGatingOverrideRequestBody>(req);
+        const out = await handleCreateGatingOverride(db, auth.familyId, auth.guardianId, studentId, body);
         sendJson(res, 200, out);
         return;
       }
@@ -179,16 +255,7 @@ export function createApiHandler(db: SqlExecutor, options: ApiServerOptions = {}
       if (method === 'GET' && fluencyMatch) {
         const studentId = fluencyMatch[1]!;
         const auth = await authenticateGuardian(db, req);
-        const stCheck = await db.query<{ family_id: string }>(
-          `SELECT family_id FROM students WHERE id = $1`,
-          [studentId],
-        );
-        if (!stCheck.rows[0]) {
-          throw new ApiHttpError(404, 'STUDENT_NOT_FOUND', 'Estudante não encontrado');
-        }
-        if (stCheck.rows[0].family_id !== auth.familyId) {
-          throw new ApiHttpError(403, 'FORBIDDEN', 'Estudante pertence a outra família');
-        }
+        await assertStudentInFamily(db, studentId, auth.familyId);
         const out = await getFluencyHistory(db, studentId);
         sendJson(res, 200, out);
         return;
@@ -211,16 +278,7 @@ export function createApiHandler(db: SqlExecutor, options: ApiServerOptions = {}
       if (reportsMatch && (method === 'GET' || method === 'POST')) {
         const studentId = reportsMatch[1]!;
         const auth = await authenticateGuardian(db, req);
-        const stCheck = await db.query<{ family_id: string }>(
-          `SELECT family_id FROM students WHERE id = $1`,
-          [studentId],
-        );
-        if (!stCheck.rows[0]) {
-          throw new ApiHttpError(404, 'STUDENT_NOT_FOUND', 'Estudante não encontrado');
-        }
-        if (stCheck.rows[0].family_id !== auth.familyId) {
-          throw new ApiHttpError(403, 'FORBIDDEN', 'Estudante pertence a outra família');
-        }
+        await assertStudentInFamily(db, studentId, auth.familyId);
         if (method === 'GET') {
           const list = await listStudentReportSnapshots(db, studentId);
           sendJson(res, 200, { snapshots: list });

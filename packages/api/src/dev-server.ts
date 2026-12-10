@@ -1,6 +1,6 @@
 import http from 'node:http';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { extname, relative, resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { seedPilotRing1Curriculum } from '../../pedagogy/src/index.ts';
 import { planAndPersistFamily } from '../../planner/src/index.ts';
@@ -97,20 +97,26 @@ const server = http.createServer(async (req, res) => {
     res.end(body);
     return;
   }
-  if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(readFileSync(resolve(WEB_DIR, 'index.html')));
-    return;
-  }
-  if (req.method === 'GET' && url.pathname === '/styles.css') {
-    res.writeHead(200, { 'content-type': 'text/css; charset=utf-8' });
-    res.end(readFileSync(resolve(WEB_DIR, 'styles.css')));
-    return;
-  }
-  if (req.method === 'GET' && url.pathname === '/app.js') {
-    res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' });
-    res.end(readFileSync(resolve(WEB_DIR, 'app.js')));
-    return;
+  if (req.method === 'GET' && !url.pathname.startsWith('/v1/')) {
+    const relPath = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '');
+    const filePath = resolve(WEB_DIR, relPath);
+    const relFromWeb = relative(WEB_DIR, filePath);
+    if (!relFromWeb.startsWith('..') && existsSync(filePath) && statSync(filePath).isFile()) {
+      const ext = extname(filePath).toLowerCase();
+      const mime =
+        ext === '.html'
+          ? 'text/html; charset=utf-8'
+          : ext === '.css'
+            ? 'text/css; charset=utf-8'
+            : ext === '.js'
+              ? 'application/javascript; charset=utf-8'
+              : ext === '.json'
+                ? 'application/json; charset=utf-8'
+                : 'application/octet-stream';
+      res.writeHead(200, { 'content-type': mime });
+      res.end(readFileSync(filePath));
+      return;
+    }
   }
   await apiHandler(req, res);
 });
