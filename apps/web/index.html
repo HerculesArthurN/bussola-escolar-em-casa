@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bússola Acadêmica — Painel Parental</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">🧭</span>
+      <div>
+        <h1>Bússola Acadêmica</h1>
+        <p class="subtitle">GPS Educacional Familiar · Base Inegociável (Anel 1)</p>
+      </div>
+    </div>
+    <nav class="tabs" aria-label="Navegação principal">
+      <button class="tab active" data-tab="dashboard">Painel Semanal</button>
+      <button class="tab" data-tab="milestones">Marcos &amp; Mediação</button>
+      <button class="tab" data-tab="fluency">Fluência (PCPM)</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section id="banner-pending" class="banner hidden" role="alert"></section>
+
+    <!-- ABA 1: PAINEL SEMANAL "SEM RUÍDO" -->
+    <section id="tab-dashboard" class="tab-panel active">
+      <div class="section-header">
+        <h2>Visão Multi-Filhos &amp; Mediação Compartilhada</h2>
+        <span id="ref-date" class="pill"></span>
+      </div>
+
+      <div id="mediation-bar" class="card mediation-card"></div>
+      <div id="students-grid" class="students-grid"></div>
+    </section>
+
+    <!-- ABA 2: MAPA DE MARCOS E CARTÃO DE MEDIAÇÃO -->
+    <section id="tab-milestones" class="tab-panel">
+      <div class="section-header">
+        <h2>Mapa de Marcos (Anel 1 · 1º ao 5º ano)</h2>
+        <select id="milestone-student-select" aria-label="Selecionar estudante"></select>
+      </div>
+      <div class="split-layout">
+        <div id="milestones-list" class="card"></div>
+        <div id="mediation-card-view" class="card">
+          <p class="muted">Selecione um marco para abrir o Cartão de Mediação Parental (3 minutos).</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 3: FLUÊNCIA LEITORA (PCPM) -->
+    <section id="tab-fluency" class="tab-panel">
+      <div class="section-header">
+        <h2>Protocolo de Fluência Leitora (PCPM · 1 min, sem áudio)</h2>
+        <select id="fluency-student-select" aria-label="Selecionar estudante"></select>
+      </div>
+      <div class="split-layout">
+        <form id="fluency-form" class="card form-card">
+          <h3>Registrar Leitura de 1 Minuto</h3>
+          <label>
+            Texto calibrado
+            <select name="text_key" required>
+              <option value="FLU.EF01.GATO">1º ano — O gato e a bola</option>
+              <option value="FLU.EF02.HORTA">2º ano — A horta da vovó</option>
+              <option value="FLU.EF03.RIO" selected>3º ano — A viagem do rio</option>
+              <option value="FLU.EF04.ESTRELAS">4º ano — Mapa das estrelas</option>
+              <option value="FLU.EF05.ABELHAS">5º ano — O trabalho das abelhas</option>
+            </select>
+          </label>
+          <label>
+            Palavras lidas
+            <input type="number" name="words_read" min="1" max="300" value="78" required />
+          </label>
+          <label>
+            Erros / omissões
+            <input type="number" name="errors" min="0" max="100" value="4" required />
+          </label>
+          <label>
+            Duração (segundos)
+            <input type="number" name="duration_sec" min="10" max="300" value="60" required />
+          </label>
+          <button type="submit" class="btn-primary">Salvar leitura via Sync</button>
+          <p id="fluency-feedback" class="muted"></p>
+        </form>
+        <div id="fluency-history" class="card"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>Registro familiar de acompanhamento pedagógico — sem valor de certificação oficial (PRD v1.1 §1.4).</p>
+  </footer>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

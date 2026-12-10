@@ -1,0 +1,23 @@
+{
+  "name": "bussola-academica",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node packages/api/src/dev-server.ts",
+    "typecheck": "tsc --noEmit",
+    "test:db": "node --test db/tests/db.test.ts",
+    "test:domain": "node --test packages/domain-engine/test/domain-engine.test.ts",
+    "test:projector": "node --test packages/projector/test/projector.test.ts",
+    "test:planner": "node --test packages/planner/test/planner.test.ts",
+    "test:api": "node --test packages/api/test/api.test.ts",
+    "test:pedagogy": "node --test packages/pedagogy/test/pedagogy.test.ts",
+    "test:reports": "node --test packages/reports/test/reports.test.ts",
+    "test": "pnpm run typecheck && pnpm run test:db && pnpm run test:domain && pnpm run test:projector && pnpm run test:planner && pnpm run test:api && pnpm run test:pedagogy && pnpm run test:reports"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.14",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.2"
+  }
+}

@@ -1,0 +1,73 @@
+# ==============================================================================
+# Segredos, Credenciais e Certificados
+# ==============================================================================
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.crt
+*.cer
+*.der
+secrets/
+credentials.*
+*service-account*.json
+*credentials*.json
+
+# ==============================================================================
+# Artefatos de Build, Cache e Dependências
+# ==============================================================================
+node_modules/
+dist/
+build/
+out/
+target/
+vendor/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.next/
+.nuxt/
+.turbo/
+coverage/
+*.tsbuildinfo
+
+# ==============================================================================
+# Logs, Bancos Locais e Sistema
+# ==============================================================================
+*.log
+*.sqlite
+*.sqlite3
+*.db
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# ==============================================================================
+# Documentação Interna, Auditorias e Rascunhos
+# ==============================================================================
+*_audit.md
+*_plan.md
+*_revised.md
+*_notes.md
+*_draft.md
+ARCHITECTURE*.md
+ROADMAP*.md
+NOTES*.md
+TODO*.md
+docs/
+
+# ==============================================================================
+# Regras de Exceção Explícita (Whitelisting)
+# ==============================================================================
+!README.md
+!.env.example
+!CONTRIBUTING.md
+!LICENSE
