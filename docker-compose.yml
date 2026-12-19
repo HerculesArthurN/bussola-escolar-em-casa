@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: bussola
+      POSTGRES_USER: bussola
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bussola-dev-pass}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bussola -d bussola"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgres://bussola:${POSTGRES_PASSWORD:-bussola-dev-pass}@postgres:5432/bussola
+      JWT_SECRET: ${JWT_SECRET:-troque-por-um-segredo-aleatorio-forte}
+      BUSSOLA_ALLOW_DEV_HEADERS: "false"
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:

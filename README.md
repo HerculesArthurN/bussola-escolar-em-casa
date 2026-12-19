@@ -98,6 +98,13 @@ O projeto organiza o núcleo de domínio, projeção de estado, planejamento de 
 └── README.md
 ```
 
+## Documentação
+
+- [Status Atual do Projeto](docs/status-atual.md) — Registro consolidado do estágio atual (Dezembro/2026), módulos prontos e próximos passos para produção.
+- [PRD v1.1](docs/PRD-v1.1.md) — Auditoria multiagente da v1.0 e especificação completa de produto.
+- [Arquitetura de Dados v1.1](docs/arquitetura-dados-v1.1.md) — Separação fatos/projeções, ingest offline-first e máquina de estados.
+- [Backlog MVP (Fase 1)](docs/backlog-mvp-fase1.md) — Épicos, histórias de usuário e critérios de aceite com status atualizado.
+
 ## Licença
 
 Uso privado/proprietário (`"private": true` em `package.json`). Consulte os mantenedores do projeto antes de redistribuir ou publicar sob outra licença.
