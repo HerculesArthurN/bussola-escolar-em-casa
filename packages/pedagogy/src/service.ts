@@ -108,15 +108,37 @@ export async function getMilestoneMapForStudent(
     [studentId, cvId, gradeFilter ?? null],
   );
 
-  const milestones: MilestoneMapEntry[] = rows.rows.map((r) => ({
-    skillKey: r.skill_key,
-    subject: r.subject,
-    axis: r.axis,
-    targetGrade: r.target_grade,
-    bnccCodes: r.bncc_codes ?? [],
-    masteryState: r.state ?? 'NOT_STARTED',
-    consolidatedAt: r.consolidated_at ? toIso(r.consolidated_at) : null,
-  }));
+  const titleMap = new Map<string, string>();
+  const matCheck = await db.query<{ reg: string | null }>(
+    `SELECT to_regclass('public.learning_materials') AS reg`,
+  );
+  if (matCheck.rows[0]?.reg) {
+    const tRows = await db.query<{ skill_key: string; title: string }>(
+      `SELECT DISTINCT ON (skill_key) skill_key, title
+       FROM learning_materials
+       WHERE skill_key IS NOT NULL
+         AND material_type = 'STUDY_GUIDE'
+         AND family_id IS NULL
+         AND review_status = 'PUBLISHED'`,
+    );
+    for (const tr of tRows.rows) {
+      titleMap.set(tr.skill_key, tr.title.replace(/^Guia de estudo:\s*/i, '').trim());
+    }
+  }
+
+  const milestones: MilestoneMapEntry[] = rows.rows.map((r) => {
+    const friendlyTitle = titleMap.get(r.skill_key);
+    return {
+      skillKey: r.skill_key,
+      subject: r.subject,
+      axis: r.axis,
+      targetGrade: r.target_grade,
+      bnccCodes: r.bncc_codes ?? [],
+      masteryState: r.state ?? 'NOT_STARTED',
+      consolidatedAt: r.consolidated_at ? toIso(r.consolidated_at) : null,
+      ...(friendlyTitle ? { title: friendlyTitle } : {}),
+    };
+  });
 
   return {
     studentId,

@@ -46,6 +46,7 @@ export interface FamilyPlanResponse {
         scheduledDate: string;
         seq: number;
         skillKey: string | null;
+        skillTitle?: string | null;
         blockType: PlanBlockType;
         plannedMinutes: number;
         mediationGuardianId: string | null;
@@ -120,6 +121,24 @@ export async function handleGetFamilyPlan(
   const medByGuardian = new Map(
     medUsageRows.rows.map((r) => [r.mediation_guardian_id, Number(r.total_minutes)]),
   );
+
+  const skillTitleMap = new Map<string, string>();
+  const matCheck = await db.query<{ reg: string | null }>(
+    `SELECT to_regclass('public.learning_materials') AS reg`,
+  );
+  if (matCheck.rows[0]?.reg) {
+    const tRows = await db.query<{ skill_key: string; title: string }>(
+      `SELECT DISTINCT ON (skill_key) skill_key, title
+       FROM learning_materials
+       WHERE skill_key IS NOT NULL
+         AND material_type = 'STUDY_GUIDE'
+         AND family_id IS NULL
+         AND review_status = 'PUBLISHED'`,
+    );
+    for (const tr of tRows.rows) {
+      skillTitleMap.set(tr.skill_key, tr.title.replace(/^Guia de estudo:\s*/i, '').trim());
+    }
+  }
 
   const studentRows = await db.query<{
     id: string;
@@ -241,6 +260,7 @@ export async function handleGetFamilyPlan(
           scheduledDate: b.scheduledDate,
           seq: b.seq,
           skillKey: b.skillKey,
+          skillTitle: b.skillKey ? (skillTitleMap.get(b.skillKey) ?? null) : null,
           blockType: b.blockType,
           plannedMinutes: b.plannedMinutes,
           mediationGuardianId: b.mediationGuardianId,

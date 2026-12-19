@@ -37,13 +37,36 @@ function renderReportHtml(params: {
   fluencyChecksCount: number;
   oralChecksCount: number;
   skills: ReportSkillSummary[];
+  skillTitles: Map<string, string>;
+  notebookEntries: Array<{
+    skillKey: string;
+    lessonCompleted: boolean;
+    noteText: string;
+    questionsText: string;
+  }>;
 }): string {
   const rows = params.skills
     .map(
       (s) =>
-        `<tr><td>${escapeHtml(s.skillKey)}</td><td>${escapeHtml(s.subject)}</td><td>${s.targetGrade}º</td><td>${escapeHtml(s.state)}</td><td>${s.consolidatedAt ? escapeHtml(s.consolidatedAt.slice(0, 10)) : '—'}</td></tr>`,
+        `<tr><td>${escapeHtml(params.skillTitles.get(s.skillKey) ?? s.skillKey)}</td><td>${escapeHtml(s.subject)}</td><td>${s.targetGrade}º</td><td>${escapeHtml(s.state)}</td><td>${s.consolidatedAt ? escapeHtml(s.consolidatedAt.slice(0, 10)) : '—'}</td></tr>`,
     )
     .join('');
+
+  const readCount = params.notebookEntries.filter((e) => e.lessonCompleted).length;
+  const notebookSection =
+    params.notebookEntries.length > 0
+      ? `<h2>Caderno de Estudo &amp; Aulas Lidas (${readCount} lida(s))</h2>
+         <ul>${params.notebookEntries
+           .map((e) => {
+             const label = escapeHtml(params.skillTitles.get(e.skillKey) ?? e.skillKey);
+             const parts: string[] = [];
+             if (e.lessonCompleted) parts.push('<strong>[Aula lida]</strong>');
+             if (e.noteText.trim()) parts.push(`Resumo: ${escapeHtml(e.noteText.trim())}`);
+             if (e.questionsText.trim()) parts.push(`Dúvida: ${escapeHtml(e.questionsText.trim())}`);
+             return `<li><strong>${label}:</strong> ${parts.join(' · ')}</li>`;
+           })
+           .join('')}</ul>`
+      : '';
 
   return `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -54,9 +77,10 @@ function renderReportHtml(params: {
   <p><strong>IDB (Anel 1):</strong> ${Math.round(params.idb * 100)}% · <strong>Consolidado:</strong> ${Math.round(params.consolidatedPct * 100)}%</p>
   <p><strong>Checkpoints aprovados:</strong> ${params.checkpointsPassed} · <strong>Leituras PCPM:</strong> ${params.fluencyChecksCount} · <strong>Verificações orais:</strong> ${params.oralChecksCount}</p>
   <table border="1" cellspacing="0" cellpadding="6">
-    <thead><tr><th>Habilidade</th><th>Disciplina</th><th>Série</th><th>Estado</th><th>Consolidado em</th></tr></thead>
+    <thead><tr><th>Aula / Habilidade</th><th>Disciplina</th><th>Série</th><th>Estado</th><th>Consolidado em</th></tr></thead>
     <tbody>${rows}</tbody>
   </table>
+  ${notebookSection}
   <hr />
   <p><small>Aviso: registro familiar, sem valor de certificação oficial (PRD v1.1 §1.4 / RF-06.4). Motor de regras v${escapeHtml(params.rulesVersion)}.</small></p>
 </body>
@@ -201,6 +225,55 @@ export async function generateStudentReportSnapshot(
   const fluencyChecksCount = Number(fluRes.rows[0]?.cnt ?? 0);
   const oralChecksCount = Number(oralRes.rows[0]?.cnt ?? 0);
 
+  const skillTitles = new Map<string, string>();
+  const matCheck = await db.query<{ reg: string | null }>(
+    `SELECT to_regclass('public.learning_materials') AS reg`,
+  );
+  if (matCheck.rows[0]?.reg) {
+    const tRows = await db.query<{ skill_key: string; title: string }>(
+      `SELECT DISTINCT ON (skill_key) skill_key, title
+       FROM learning_materials
+       WHERE skill_key IS NOT NULL
+         AND material_type = 'STUDY_GUIDE'
+         AND family_id IS NULL
+         AND review_status = 'PUBLISHED'`,
+    );
+    for (const tr of tRows.rows) {
+      skillTitles.set(tr.skill_key, tr.title.replace(/^Guia de estudo:\s*/i, '').trim());
+    }
+  }
+
+  let notebookEntries: Array<{
+    skillKey: string;
+    lessonCompleted: boolean;
+    noteText: string;
+    questionsText: string;
+  }> = [];
+  const noteCheck = await db.query<{ reg: string | null }>(
+    `SELECT to_regclass('public.student_lesson_notes') AS reg`,
+  );
+  if (noteCheck.rows[0]?.reg) {
+    const nRows = await db.query<{
+      skill_key: string;
+      lesson_completed: boolean;
+      note_text: string;
+      questions_text: string;
+    }>(
+      `SELECT skill_key, lesson_completed, note_text, questions_text
+       FROM student_lesson_notes
+       WHERE student_id = $1
+         AND (lesson_completed = true OR btrim(note_text) <> '' OR btrim(questions_text) <> '')
+       ORDER BY updated_at DESC`,
+      [studentId],
+    );
+    notebookEntries = nRows.rows.map((r) => ({
+      skillKey: r.skill_key,
+      lessonCompleted: r.lesson_completed,
+      noteText: r.note_text,
+      questionsText: r.questions_text,
+    }));
+  }
+
   const html = renderReportHtml({
     displayName: st.display_name,
     gradeLevel: st.grade_level,
@@ -213,6 +286,8 @@ export async function generateStudentReportSnapshot(
     fluencyChecksCount,
     oralChecksCount,
     skills: skillsSummary,
+    skillTitles,
+    notebookEntries,
   });
 
   const contentHashBuf = createHash('sha256').update(html, 'utf8').digest();

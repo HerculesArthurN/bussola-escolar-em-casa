@@ -14,8 +14,23 @@ import {
   ApiHttpError,
   type CreateGatingOverrideRequestBody,
   type NextLearningItem,
+  type StudentLessonNote,
+  type StudentLessonResponse,
   type StudentSkillStatus,
+  type UpsertLessonNoteRequestBody,
 } from './types.ts';
+
+function stripGuidePrefix(title: string): string {
+  return title.replace(/^Guia de estudo:\s*/i, '').trim();
+}
+
+async function tableExists(db: SqlExecutor, tableName: string): Promise<boolean> {
+  const res = await db.query<{ reg: string | null }>(
+    `SELECT to_regclass($1) AS reg`,
+    [`public.${tableName}`],
+  );
+  return Boolean(res.rows[0]?.reg);
+}
 
 function toIso(val: Date | string): string {
   return val instanceof Date ? val.toISOString() : new Date(val).toISOString();
@@ -98,8 +113,9 @@ export async function handleGetStudentSkills(
     default_ring: 'RING_1' | 'RING_2' | 'RING_3';
     is_milestone: boolean;
     centrality_score: number;
+    bncc_codes: string[];
   }>(
-    `SELECT id, skill_key, subject, axis, target_grade, default_ring, is_milestone, centrality_score
+    `SELECT id, skill_key, subject, axis, target_grade, default_ring, is_milestone, centrality_score, bncc_codes
      FROM skills
      WHERE curriculum_version_id = $1
      ORDER BY target_grade ASC, subject ASC, skill_key ASC`,
@@ -248,9 +264,51 @@ export async function handleGetStudentSkills(
     else detoursBySkill.set(r.trigger_skill_key, [run]);
   }
 
+  const metaBySkill = new Map<
+    string,
+    { title: string; summary: string; estimatedMinutes: number }
+  >();
+  if (await tableExists(db, 'learning_materials')) {
+    const matRows = await db.query<{
+      skill_key: string;
+      title: string;
+      summary: string;
+      estimated_minutes: number;
+    }>(
+      `SELECT DISTINCT ON (skill_key) skill_key, title, summary, estimated_minutes
+       FROM learning_materials
+       WHERE skill_key IS NOT NULL
+         AND material_type = 'STUDY_GUIDE'
+         AND family_id IS NULL
+         AND review_status = 'PUBLISHED'
+       ORDER BY skill_key ASC, created_at DESC`,
+    );
+    for (const r of matRows.rows) {
+      metaBySkill.set(r.skill_key, {
+        title: stripGuidePrefix(r.title),
+        summary: r.summary,
+        estimatedMinutes: r.estimated_minutes,
+      });
+    }
+  }
+
+  const readCompletedSet = new Set<string>();
+  if (await tableExists(db, 'student_lesson_notes')) {
+    const noteRows = await db.query<{ skill_key: string; lesson_completed: boolean }>(
+      `SELECT skill_key, lesson_completed
+       FROM student_lesson_notes
+       WHERE student_id = $1 AND lesson_completed = true`,
+      [studentId],
+    );
+    for (const nr of noteRows.rows) {
+      readCompletedSet.add(nr.skill_key);
+    }
+  }
+
   const skills: StudentSkillStatus[] = skillRows.rows.map((s) => {
     const m = masteryByKey.get(s.skill_key);
     const g = gatingByKey.get(s.skill_key);
+    const meta = metaBySkill.get(s.skill_key);
     return {
       skillId: s.id,
       skillKey: s.skill_key,
@@ -266,6 +324,15 @@ export async function handleGetStudentSkills(
       viaOverride: g?.viaOverride ?? false,
       blockingSkillKeys: [...(g?.blockingSkillKeys ?? [])],
       activeDetours: detoursBySkill.get(s.skill_key) ?? [],
+      bnccCodes: s.bncc_codes ?? [],
+      lessonCompleted: readCompletedSet.has(s.skill_key),
+      ...(meta
+        ? {
+            title: meta.title,
+            summary: meta.summary,
+            estimatedMinutes: meta.estimatedMinutes,
+          }
+        : {}),
     };
   });
 
@@ -273,6 +340,196 @@ export async function handleGetStudentSkills(
     studentId,
     curriculumVersionId: cvId,
     skills,
+  };
+}
+
+/**
+ * Returns a complete guided lesson (didactic reading, worked examples, mediation card,
+ * related library materials, and practice item count) for a student's skill.
+ */
+export async function handleGetStudentLesson(
+  db: SqlExecutor,
+  familyId: string,
+  studentId: string,
+  skillKey: string,
+): Promise<StudentLessonResponse> {
+  const { curriculumVersionId, skills } = await handleGetStudentSkills(db, familyId, studentId);
+  const skill = skills.find((s) => s.skillKey === skillKey);
+  if (!skill) {
+    throw new ApiHttpError(404, 'SKILL_NOT_FOUND', `Aula não encontrada: ${skillKey}`);
+  }
+
+  let lesson: StudentLessonResponse['lesson'] = {
+    title: skill.title ?? skill.skillKey,
+    summary: skill.summary ?? skill.axis,
+    bodyMarkdown: `## 1. Objetivo da aula\nCompreender e praticar **${skill.title ?? skill.skillKey}** (${skill.subject}, ${skill.targetGrade}º ano).`,
+    estimatedMinutes: skill.estimatedMinutes ?? 15,
+    externalUrl: null,
+  };
+  let relatedMaterials: StudentLessonResponse['relatedMaterials'] = [];
+
+  if (await tableExists(db, 'learning_materials')) {
+    const matsRes = await db.query<{
+      id: string;
+      title: string;
+      summary: string;
+      material_type: string;
+      audience: string;
+      body_markdown: string;
+      estimated_minutes: number;
+      external_url: string | null;
+    }>(
+      `SELECT id, title, summary, material_type, audience, body_markdown, estimated_minutes, external_url
+       FROM learning_materials
+       WHERE skill_key = $1
+         AND (family_id IS NULL OR family_id = $2)
+         AND review_status = 'PUBLISHED'
+       ORDER BY (material_type = 'STUDY_GUIDE') DESC, (family_id IS NOT NULL) DESC, title ASC`,
+      [skillKey, familyId],
+    );
+    const guide = matsRes.rows.find((m) => m.material_type === 'STUDY_GUIDE');
+    if (guide) {
+      lesson = {
+        title: stripGuidePrefix(guide.title),
+        summary: guide.summary,
+        bodyMarkdown: guide.body_markdown,
+        estimatedMinutes: guide.estimated_minutes,
+        externalUrl: guide.external_url,
+      };
+    }
+    relatedMaterials = matsRes.rows
+      .filter((m) => m.id !== guide?.id)
+      .map((m) => ({
+        id: m.id,
+        title: m.title,
+        summary: m.summary,
+        materialType: m.material_type,
+        audience: m.audience,
+        externalUrl: m.external_url,
+      }));
+  }
+
+  let mediationCard: StudentLessonResponse['mediationCard'] = null;
+  if (await tableExists(db, 'mediation_cards')) {
+    const cardRes = await db.query<{
+      what_to_master: string;
+      three_minute_summary: string;
+      oral_check_questions: Array<{ question: string; expectedAnswer: string }>;
+      classic_errors_and_rote_signs: string[];
+      how_to_help_without_giving_answer: string;
+      when_to_seek_help: string;
+      autonomous_student_mode: boolean;
+    }>(
+      `SELECT what_to_master, three_minute_summary, oral_check_questions,
+              classic_errors_and_rote_signs, how_to_help_without_giving_answer,
+              when_to_seek_help, autonomous_student_mode
+       FROM mediation_cards
+       WHERE curriculum_version_id = $1 AND skill_key = $2 AND review_status = 'PUBLISHED'
+       LIMIT 1`,
+      [curriculumVersionId, skillKey],
+    );
+    const c = cardRes.rows[0];
+    if (c) {
+      mediationCard = {
+        whatToMaster: c.what_to_master,
+        threeMinuteSummary: c.three_minute_summary,
+        oralCheckQuestions: c.oral_check_questions ?? [],
+        classicErrorsAndRoteSigns: c.classic_errors_and_rote_signs ?? [],
+        howToHelpWithoutGivingAnswer: c.how_to_help_without_giving_answer,
+        whenToSeekHelp: c.when_to_seek_help,
+        autonomousStudentMode: c.autonomous_student_mode,
+      };
+    }
+  }
+
+  const countRes = await db.query<{ cnt: number }>(
+    `SELECT COUNT(*)::int AS cnt FROM items WHERE skill_key = $1 AND review_status = 'PUBLISHED'`,
+    [skillKey],
+  );
+
+  let note: StudentLessonNote | null = null;
+  if (await tableExists(db, 'student_lesson_notes')) {
+    const noteRes = await db.query<{
+      lesson_completed: boolean;
+      completed_at: Date | string | null;
+      note_text: string;
+      questions_text: string;
+      updated_at: Date | string;
+    }>(
+      `SELECT lesson_completed, completed_at, note_text, questions_text, updated_at
+       FROM student_lesson_notes
+       WHERE student_id = $1 AND skill_key = $2`,
+      [studentId, skillKey],
+    );
+    const nr = noteRes.rows[0];
+    if (nr) {
+      note = {
+        lessonCompleted: nr.lesson_completed,
+        completedAt: nr.completed_at ? toIso(nr.completed_at) : null,
+        noteText: nr.note_text,
+        questionsText: nr.questions_text,
+        updatedAt: toIso(nr.updated_at),
+      };
+    }
+  }
+
+  return {
+    studentId,
+    curriculumVersionId,
+    skill,
+    lesson,
+    mediationCard,
+    relatedMaterials,
+    practiceCount: Number(countRes.rows[0]?.cnt ?? 0),
+    note,
+  };
+}
+
+/**
+ * Saves or updates the student's notebook entries and reading completion status for a lesson.
+ */
+export async function handleUpsertStudentLessonNote(
+  db: SqlExecutor,
+  familyId: string,
+  studentId: string,
+  skillKey: string,
+  body: UpsertLessonNoteRequestBody,
+): Promise<StudentLessonNote> {
+  await assertStudentInFamily(db, studentId, familyId);
+  const completed = Boolean(body.lessonCompleted);
+  const noteText = typeof body.noteText === 'string' ? body.noteText.slice(0, 4000) : '';
+  const questionsText = typeof body.questionsText === 'string' ? body.questionsText.slice(0, 2000) : '';
+
+  const res = await db.query<{
+    lesson_completed: boolean;
+    completed_at: Date | string | null;
+    note_text: string;
+    questions_text: string;
+    updated_at: Date | string;
+  }>(
+    `INSERT INTO student_lesson_notes (
+       student_id, skill_key, family_id, lesson_completed, completed_at, note_text, questions_text, updated_at
+     ) VALUES ($1, $2, $3, $4, CASE WHEN $4 THEN now() ELSE NULL END, $5, $6, now())
+     ON CONFLICT (student_id, skill_key) DO UPDATE SET
+       lesson_completed = EXCLUDED.lesson_completed,
+       completed_at = CASE
+         WHEN EXCLUDED.lesson_completed AND student_lesson_notes.completed_at IS NULL THEN now()
+         WHEN NOT EXCLUDED.lesson_completed THEN NULL
+         ELSE student_lesson_notes.completed_at
+       END,
+       note_text = EXCLUDED.note_text,
+       questions_text = EXCLUDED.questions_text,
+       updated_at = now()
+     RETURNING lesson_completed, completed_at, note_text, questions_text, updated_at`,
+    [studentId, skillKey, familyId, completed, noteText, questionsText],
+  );
+  const r = res.rows[0]!;
+  return {
+    lessonCompleted: r.lesson_completed,
+    completedAt: r.completed_at ? toIso(r.completed_at) : null,
+    noteText: r.note_text,
+    questionsText: r.questions_text,
+    updatedAt: toIso(r.updated_at),
   };
 }
 

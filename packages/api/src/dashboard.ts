@@ -145,7 +145,33 @@ export async function getFamilyDashboard(
     dateTo: r.date_to,
   }));
 
-  // 4. Estudantes da família
+  // 4. Mapa global de títulos humanos das aulas (quando Biblioteca estiver migrada)
+  const skillTitleMap = new Map<string, string>();
+  const matTableCheck = await db.query<{ reg: string | null }>(
+    `SELECT to_regclass('public.learning_materials') AS reg`,
+  );
+  if (matTableCheck.rows[0]?.reg) {
+    const titleRows = await db.query<{ skill_key: string; title: string }>(
+      `SELECT DISTINCT ON (skill_key) skill_key, title
+       FROM learning_materials
+       WHERE skill_key IS NOT NULL
+         AND material_type = 'STUDY_GUIDE'
+         AND family_id IS NULL
+         AND review_status = 'PUBLISHED'`,
+    );
+    for (const tr of titleRows.rows) {
+      skillTitleMap.set(tr.skill_key, tr.title.replace(/^Guia de estudo:\s*/i, '').trim());
+    }
+  }
+  const blockTypeLabels: Record<string, string> = {
+    NEW_CONTENT: 'Aula nova',
+    REVIEW: 'Revisão',
+    DETOUR: 'Reforço guiado',
+    SCHOOL_SYNC: 'Contraturno',
+    FREE_RHYTHM: 'Ritmo livre',
+  };
+
+  // 5. Estudantes da família
   const studentRows = await db.query<{
     id: string;
     display_name: string;
@@ -439,10 +465,11 @@ export async function getFamilyDashboard(
       const ring = skillRingByKey.get(sk) ?? 'RING_1';
       if (ring === 'RING_3') continue;
       if (ms.state === 'AT_RISK') {
+        const friendly = skillTitleMap.get(sk) ?? sk;
         nextActions.push({
           kind: 'RECOVER_AT_RISK',
           priority: 3,
-          title: `Reforçar ${sk}`,
+          title: `Reforçar ${friendly}`,
           description: `Habilidade em risco; aplicar micro-prática e reavaliação.`,
           skillKey: sk,
           alertId: null,
@@ -453,10 +480,11 @@ export async function getFamilyDashboard(
         ms.dueAt &&
         ms.dueAt.slice(0, 10) <= referenceDate
       ) {
+        const friendly = skillTitleMap.get(sk) ?? sk;
         nextActions.push({
           kind: 'DUE_REVIEW',
           priority: 3,
-          title: `Revisão pendente: ${sk}`,
+          title: `Revisão pendente: ${friendly}`,
           description: `Revisão espaçada prevista para consolidar retenção.`,
           skillKey: sk,
           alertId: null,
@@ -482,11 +510,14 @@ export async function getFamilyDashboard(
       );
       for (const blk of nextBlockRes.rows) {
         if (nextActions.length >= 3) break;
+        const friendly = blk.skill_key
+          ? (skillTitleMap.get(blk.skill_key) ?? blk.skill_key)
+          : (blockTypeLabels[blk.block_type] ?? blk.block_type);
         nextActions.push({
           kind: 'NEXT_BLOCK',
           priority: 4,
-          title: `Próximo bloco (${blk.scheduled_date}): ${blk.skill_key ?? blk.block_type}`,
-          description: `Sessão planejada de ${blk.planned_minutes} min (${blk.block_type}).`,
+          title: `Próxima aula (${blk.scheduled_date}): ${friendly}`,
+          description: `Sessão guiada de ${blk.planned_minutes} min — leitura, exemplo e prática.`,
           skillKey: blk.skill_key,
           alertId: null,
           runId: null,
@@ -504,6 +535,45 @@ export async function getFamilyDashboard(
         alertId: null,
         runId: null,
       });
+    }
+
+    let lessonsReadCount = 0;
+    const pendingQuestions: Array<{
+      skillKey: string;
+      skillTitle: string;
+      questionsText: string;
+      updatedAt: string;
+    }> = [];
+    const notesCheck = await db.query<{ reg: string | null }>(
+      `SELECT to_regclass('public.student_lesson_notes') AS reg`,
+    );
+    if (notesCheck.rows[0]?.reg) {
+      const readRes = await db.query<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt FROM student_lesson_notes WHERE student_id = $1 AND lesson_completed = true`,
+        [st.id],
+      );
+      lessonsReadCount = Number(readRes.rows[0]?.cnt ?? 0);
+
+      const qRes = await db.query<{
+        skill_key: string;
+        questions_text: string;
+        updated_at: Date | string;
+      }>(
+        `SELECT skill_key, questions_text, updated_at
+         FROM student_lesson_notes
+         WHERE student_id = $1 AND btrim(questions_text) <> ''
+         ORDER BY updated_at DESC
+         LIMIT 3`,
+        [st.id],
+      );
+      for (const qr of qRes.rows) {
+        pendingQuestions.push({
+          skillKey: qr.skill_key,
+          skillTitle: skillTitleMap.get(qr.skill_key) ?? qr.skill_key,
+          questionsText: qr.questions_text,
+          updatedAt: toIso(qr.updated_at),
+        });
+      }
     }
 
     students.push({
@@ -525,6 +595,8 @@ export async function getFamilyDashboard(
       nextActions: nextActions.slice(0, 3),
       immediateAlerts,
       weeklyDigestCount,
+      lessonsReadCount,
+      pendingQuestions,
     });
   }
 

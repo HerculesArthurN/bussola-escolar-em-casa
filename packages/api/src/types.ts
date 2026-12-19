@@ -121,6 +121,13 @@ export interface StudentDashboardSummary {
   nextActions: DashboardAction[];
   immediateAlerts: ParentalAlertRecord[];
   weeklyDigestCount: number;
+  lessonsReadCount?: number;
+  pendingQuestions?: Array<{
+    skillKey: string;
+    skillTitle: string;
+    questionsText: string;
+    updatedAt: string;
+  }>;
 }
 
 export interface GuardianSharedMediationSummary {
@@ -213,6 +220,57 @@ export interface StudentSkillStatus {
   viaOverride: boolean;
   blockingSkillKeys: string[];
   activeDetours: DetourRun[];
+  title?: string;
+  summary?: string;
+  estimatedMinutes?: number;
+  bnccCodes?: string[];
+  lessonCompleted?: boolean;
+}
+
+export interface StudentLessonNote {
+  lessonCompleted: boolean;
+  completedAt: string | null;
+  noteText: string;
+  questionsText: string;
+  updatedAt: string;
+}
+
+export interface UpsertLessonNoteRequestBody {
+  lessonCompleted?: boolean;
+  noteText?: string;
+  questionsText?: string;
+}
+
+export interface StudentLessonResponse {
+  studentId: string;
+  curriculumVersionId: string;
+  skill: StudentSkillStatus;
+  lesson: {
+    title: string;
+    summary: string;
+    bodyMarkdown: string;
+    estimatedMinutes: number;
+    externalUrl: string | null;
+  };
+  mediationCard: {
+    whatToMaster: string;
+    threeMinuteSummary: string;
+    oralCheckQuestions: Array<{ question: string; expectedAnswer: string }>;
+    classicErrorsAndRoteSigns: string[];
+    howToHelpWithoutGivingAnswer: string;
+    whenToSeekHelp: string;
+    autonomousStudentMode: boolean;
+  } | null;
+  relatedMaterials: Array<{
+    id: string;
+    title: string;
+    summary: string;
+    materialType: string;
+    audience: string;
+    externalUrl: string | null;
+  }>;
+  practiceCount: number;
+  note: StudentLessonNote | null;
 }
 
 export interface NextLearningItem {
@@ -248,6 +306,139 @@ export interface CreateCalendarEventRequestBody {
   kind?: 'DAY_OFF' | 'VACATION' | 'ILLNESS' | 'TRAVEL';
   dateFrom?: string;
   dateTo?: string;
+}
+
+export interface IssueTokenRequestBody {
+  authSubject?: string;
+  accountId?: string;
+  familyId: string;
+}
+
+export interface ChildPinAuthRequestBody {
+  familyId: string;
+  studentId: string;
+  pin: string;
+}
+
+export interface SetStudentPinRequestBody {
+  pin: string;
+}
+
+export interface TelemetryEventRequestBody {
+  eventName: string;
+  studentId?: string | null;
+  properties?: Record<string, unknown>;
+  occurredAt?: string;
+}
+
+export interface SubmitWritingRequestBody {
+  skillKey: string;
+  promptTitle: string;
+  promptStatement: string;
+  draftText: string;
+}
+
+export interface EvaluateWritingRequestBody {
+  scores: {
+    thesisClarity: number;
+    argumentEvidence: number;
+    cohesionCoherence: number;
+    standardNorm: number;
+  };
+  feedbackSummary?: string | null;
+}
+
+export interface CreateLearningMaterialRequestBody {
+  skillKey?: string | null;
+  subject: 'PORTUGUES' | 'MATEMATICA' | 'GERAL';
+  targetGrade?: number | null;
+  audience: 'STUDENT' | 'PARENT' | 'TEACHER' | 'ALL';
+  materialType:
+    | 'STUDY_GUIDE'
+    | 'READING_TEXT'
+    | 'WORKED_EXAMPLES'
+    | 'PARENT_GUIDE'
+    | 'TEACHER_PLAN'
+    | 'EXTERNAL_LINK'
+    | 'BOOK_RECOMMENDATION';
+  title: string;
+  summary: string;
+  bodyMarkdown: string;
+  externalUrl?: string | null;
+  estimatedMinutes?: number;
+  tags?: string[];
+}
+
+export interface IssueTutorTokenRequestBody {
+  authSubject: string;
+  studentId: string;
+}
+
+export interface GrantTutorRequestBody {
+  tutorAuthSubject: string;
+  subjects: string[];
+  expiresInDays?: number;
+}
+
+export interface CreateRing3ProjectRequestBody {
+  title: string;
+  category: 'ARTS' | 'MUSIC' | 'SPORTS' | 'MAKER' | 'LANGUAGES' | 'VALUES' | 'NATURE' | 'OTHER';
+  description?: string;
+}
+
+export interface AddRing3LogRequestBody {
+  note: string;
+  minutes: number;
+  date?: string;
+}
+
+export interface StartSimulationRequestBody {
+  title: string;
+  subjects: string[];
+  timeLimitSec: number;
+  itemLimit?: number;
+}
+
+export interface SubmitSimulationRequestBody {
+  elapsedSec: number;
+  answers: Array<{ itemKey: string; chosenOption: string | null; responseTimeMs: number }>;
+}
+
+export interface ClassifySimulationErrorRequestBody {
+  errorCategory:
+    | 'CONCEPT_GAP'
+    | 'READING_MISINTERPRETATION'
+    | 'CALCULATION_SLIP'
+    | 'TIME_PRESSURE'
+    | 'GUESS';
+}
+
+export interface SaveExamProfileRequestBody {
+  examName: string;
+  courseName: string;
+  weights: {
+    languages: number;
+    math: number;
+    nature: number;
+    humanities: number;
+    essay: number;
+  };
+  targetCutoff?: number | null;
+}
+
+export interface CreateEnemEssayRequestBody {
+  essayText: string;
+  submissionId?: string | null;
+}
+
+export interface HumanReviewEnemEssayRequestBody {
+  scores: {
+    c1: number;
+    c2: number;
+    c3: number;
+    c4: number;
+    c5: number;
+  };
 }
 
 export type { PersistedEffectRecord, PlanBlockType };

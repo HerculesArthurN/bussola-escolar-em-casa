@@ -1,9 +1,25 @@
 import { createHash } from 'node:crypto';
 import { runInTransaction, type SqlExecutor } from '../../projector/src/index.ts';
+import { EF2_EDGES, EF2_SKILLS } from './seed-ring1-ef2.ts';
+import { RING2_CROSS_EDGES, RING2_SKILLS } from './seed-ring2.ts';
+import { seedLearningMaterialsForCurriculum } from './seed-materials.ts';
 
-interface PilotSkillSeed {
+export type CurriculumSubject =
+  | 'PORTUGUES'
+  | 'MATEMATICA'
+  | 'FISICA'
+  | 'QUIMICA'
+  | 'BIOLOGIA'
+  | 'HISTORIA'
+  | 'GEOGRAFIA'
+  | 'FILOSOFIA'
+  | 'SOCIOLOGIA'
+  | 'INGLES';
+
+export interface PilotSkillSeed {
   skillKey: string;
-  subject: 'PORTUGUES' | 'MATEMATICA';
+  subject: CurriculumSubject;
+  defaultRing?: 'RING_1' | 'RING_2';
   axis: string;
   bnccCodes: string[];
   targetGrade: number;
@@ -19,6 +35,7 @@ interface PilotSkillSeed {
   classicErrors: string[];
   howToHelp: string;
   whenToSeekHelp: string;
+  autonomousStudentMode?: boolean;
   samplePrompts: Array<{
     prompt: string;
     options: { A: string; B: string; C: string };
@@ -597,17 +614,32 @@ export interface SeedPilotResult {
   itemsInserted: number;
   mediationCardsInserted: number;
   fluencyTextsInserted: number;
+  materialsInserted: number;
+}
+
+export interface SeedPilotOptions {
+  includeRing2?: boolean;
 }
 
 /**
- * Seeds a published pilot Ring 1 curriculum (Portuguese & Math, 1st–5th grade,
+ * Seeds a published pilot Ring 1 curriculum (Portuguese & Math, 1st–9th grade,
  * >=2 skills per grade per subject, >=5 items in >=2 formats per skill,
  * mediation cards per skill, and calibrated fluency texts).
+ * When `options.includeRing2` is true, also seeds the 8 Ring 2 disciplines
+ * and SOFT cross-ring edges.
  */
 export async function seedPilotRing1Curriculum(
   db: SqlExecutor,
   semver = '1.0.0',
+  options: SeedPilotOptions = {},
 ): Promise<SeedPilotResult> {
+  const allSkills: readonly PilotSkillSeed[] = options.includeRing2
+    ? [...PILOT_SKILLS, ...EF2_SKILLS, ...RING2_SKILLS]
+    : [...PILOT_SKILLS, ...EF2_SKILLS];
+  const allEdges: readonly [string, string, 'HARD' | 'SOFT'][] = options.includeRing2
+    ? [...PILOT_EDGES, ...EF2_EDGES, ...RING2_CROSS_EDGES]
+    : [...PILOT_EDGES, ...EF2_EDGES];
+
   return runInTransaction(db, async (tx) => {
     const cvIns = await tx.query<{ id: string }>(
       `INSERT INTO curriculum_versions (semver, status)
@@ -618,18 +650,19 @@ export async function seedPilotRing1Curriculum(
     const cvId = cvIns.rows[0]!.id;
 
     const skillIdByKey = new Map<string, string>();
-    for (const sk of PILOT_SKILLS) {
+    for (const sk of allSkills) {
       const skIns = await tx.query<{ id: string }>(
         `INSERT INTO skills (
            curriculum_version_id, skill_key, subject, default_ring, axis,
            bncc_codes, target_grade, cognitive_level, is_milestone,
            centrality_score, base_duration_sec_by_age
-         ) VALUES ($1, $2, $3, 'RING_1', $4, $5, $6, $7, $8, $9, $10::jsonb)
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)
          RETURNING id`,
         [
           cvId,
           sk.skillKey,
           sk.subject,
+          sk.defaultRing ?? 'RING_1',
           sk.axis,
           sk.bnccCodes,
           sk.targetGrade,
@@ -642,7 +675,7 @@ export async function seedPilotRing1Curriculum(
       skillIdByKey.set(sk.skillKey, skIns.rows[0]!.id);
     }
 
-    for (const [srcKey, dstKey, edgeType] of PILOT_EDGES) {
+    for (const [srcKey, dstKey, edgeType] of allEdges) {
       await tx.query(
         `INSERT INTO skill_prerequisites (curriculum_version_id, source_skill_id, target_skill_id, edge_type)
          VALUES ($1, $2, $3, $4)`,
@@ -659,7 +692,7 @@ export async function seedPilotRing1Curriculum(
     let itemsInserted = 0;
     let mediationCardsInserted = 0;
 
-    for (const sk of PILOT_SKILLS) {
+    for (const sk of allSkills) {
       const safePrefix = sk.skillKey.replace(/[^A-Za-z0-9_.-]/g, '_');
 
       for (let i = 0; i < sk.samplePrompts.length; i += 1) {
@@ -680,7 +713,7 @@ export async function seedPilotRing1Curriculum(
              content_hash, expected_duration_ms_by_age, review_status
            ) VALUES (
              $1, 1, $2, $3,
-             ARRAY['DIAGNOSTIC','PRACTICE','CHECKPOINT','REVIEW']::assessment_context_enum[],
+             ARRAY['DIAGNOSTIC','PRACTICE','CHECKPOINT','REVIEW','SIMULATION']::assessment_context_enum[],
              $4, $5, $6::jsonb, $7, '{"default": 30000}'::jsonb, 'DRAFT'
            )`,
           [itemKey, sk.skillKey, cvId, format, sample.contextualized, contentJson, contentHash],
@@ -714,8 +747,9 @@ export async function seedPilotRing1Curriculum(
         `INSERT INTO mediation_cards (
            curriculum_version_id, unit_key, skill_key, what_to_master,
            three_minute_summary, oral_check_questions, classic_errors_and_rote_signs,
-           how_to_help_without_giving_answer, when_to_seek_help, review_status
-         ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, 'PUBLISHED')`,
+           how_to_help_without_giving_answer, when_to_seek_help,
+           autonomous_student_mode, review_status
+         ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10, 'PUBLISHED')`,
         [
           cvId,
           unitKey,
@@ -726,6 +760,7 @@ export async function seedPilotRing1Curriculum(
           JSON.stringify(sk.classicErrors),
           sk.howToHelp,
           sk.whenToSeekHelp,
+          Boolean(sk.autonomousStudentMode),
         ],
       );
       mediationCardsInserted += 1;
@@ -750,14 +785,17 @@ export async function seedPilotRing1Curriculum(
       );
     }
 
+    const materialsInserted = await seedLearningMaterialsForCurriculum(tx, cvId, allSkills);
+
     return {
       curriculumVersionId: cvId,
       semver,
-      skillsInserted: PILOT_SKILLS.length,
-      edgesInserted: PILOT_EDGES.length,
+      skillsInserted: allSkills.length,
+      edgesInserted: allEdges.length,
       itemsInserted,
       mediationCardsInserted,
       fluencyTextsInserted: PILOT_FLUENCY_TEXTS.length,
+      materialsInserted,
     };
   });
 }

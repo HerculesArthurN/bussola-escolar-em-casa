@@ -14,7 +14,12 @@
     "test:flows": "node --test packages/api/test/flows.test.ts",
     "test:pedagogy": "node --test packages/pedagogy/test/pedagogy.test.ts",
     "test:reports": "node --test packages/reports/test/reports.test.ts",
-    "test": "pnpm run typecheck && pnpm run test:db && pnpm run test:domain && pnpm run test:projector && pnpm run test:planner && pnpm run test:api && pnpm run test:flows && pnpm run test:pedagogy && pnpm run test:reports"
+    "test:prod": "node --test packages/api/test/production-readiness.test.ts",
+    "test:phase15": "node --test packages/pedagogy/test/phase15.test.ts",
+    "test:materials": "node --test packages/pedagogy/test/materials.test.ts",
+    "test:phase2": "node --test packages/pedagogy/test/phase2.test.ts",
+    "test:phase3": "node --test packages/pedagogy/test/phase3.test.ts",
+    "test": "pnpm run typecheck && pnpm run test:db && pnpm run test:domain && pnpm run test:projector && pnpm run test:planner && pnpm run test:api && pnpm run test:flows && pnpm run test:pedagogy && pnpm run test:reports && pnpm run test:prod && pnpm run test:phase15 && pnpm run test:materials && pnpm run test:phase2 && pnpm run test:phase3"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.14",
