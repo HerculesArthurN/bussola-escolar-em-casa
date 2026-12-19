@@ -6,22 +6,81 @@ import {
   startAutoSync,
 } from './offline-queue.js';
 import { initOnboardingView } from './views/onboarding.js';
+import { initLibraryView } from './views/library.js';
+import { initPhase2View } from './views/phase2.js';
+import { initPhase3View } from './views/phase3.js';
 import { initPlanView } from './views/plan.js';
+import { initSettingsView } from './views/settings.js';
 import { initStudyView } from './views/study.js';
+import { initWritingView } from './views/writing.js';
 
 let ctx = null;
+let guardianTokenBackup = null;
 let studyView = null;
 let planView = null;
+let writingView = null;
+let libraryView = null;
+let phase2View = null;
+let phase3View = null;
+let settingsView = null;
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+const PLAN_OPTION_LABELS = {
+  EXTEND_DEADLINE: 'Estender prazo',
+  DEFER_SKILLS: 'Adiar habilidades',
+  INCREASE_CAPACITY: 'Ampliar disponibilidade',
+};
+
+const FLUENCY_BAND_LABELS = {
+  BELOW_EXPECTED: 'Abaixo do esperado',
+  DEVELOPING: 'Em desenvolvimento',
+  ON_TARGET: 'Dentro do esperado',
+};
+
+const FLUENCY_TEXT_TITLES = {
+  'FLU.EF01.GATO': '1º ano — O gato e a bola',
+  'FLU.EF02.HORTA': '2º ano — A horta da vovó',
+  'FLU.EF03.RIO': '3º ano — A viagem do rio',
+  'FLU.EF04.ESTRELAS': '4º ano — Mapa das estrelas',
+  'FLU.EF05.ABELHAS': '5º ano — O trabalho das abelhas',
+};
 
 function getCtx() {
   return ctx;
 }
 
-async function apiFetch(path, options = {}) {
+function authHeaders(targetCtx) {
   const headers = {
     'content-type': 'application/json',
-    'x-account-id': ctx.accountId,
-    'x-family-id': ctx.familyId,
+    'x-account-id': targetCtx.accountId,
+    'x-family-id': targetCtx.familyId,
+  };
+  if (targetCtx.token) {
+    headers['authorization'] = `Bearer ${targetCtx.token}`;
+  }
+  return headers;
+}
+
+function trackTelemetry(eventName, properties = {}, studentId = null) {
+  if (!ctx) return;
+  fetch('/v1/telemetry/events', {
+    method: 'POST',
+    headers: authHeaders(ctx),
+    body: JSON.stringify({ eventName, studentId, properties }),
+  }).catch(() => {});
+}
+
+async function apiFetch(path, options = {}) {
+  const headers = {
+    ...authHeaders(ctx),
     ...(options.headers || {}),
   };
   const res = await fetch(path, { ...options, headers });
@@ -100,13 +159,14 @@ async function loadDashboard() {
         ${dash.pendingPlanResolution.options
           .map(
             (o) =>
-              `<button class="btn-primary resolve-opt" data-run="${dash.pendingPlanResolution.runId}" data-kind="${o.kind}">${o.kind}: ${o.summary}</button>`,
+              `<button class="btn-primary resolve-opt" data-run="${escapeHtml(dash.pendingPlanResolution.runId)}" data-kind="${escapeHtml(o.kind)}">${escapeHtml(PLAN_OPTION_LABELS[o.kind] || o.kind)}: ${escapeHtml(o.summary)}</button>`,
           )
           .join('')}
       </div>
     `;
     banner.querySelectorAll('.resolve-opt').forEach((btn) => {
       btn.addEventListener('click', async () => {
+        trackTelemetry('action_clicked', { action: 'resolve_plan_option', optionKind: btn.dataset.kind });
         await apiFetch(
           `/v1/families/${ctx.familyId}/plan-runs/${btn.dataset.run}/resolve`,
           { method: 'POST', body: JSON.stringify({ optionKind: btn.dataset.kind }) },
@@ -119,58 +179,95 @@ async function loadDashboard() {
   }
 
   const med = dash.sharedMediation[0];
+  const medPct = med ? Math.min(100, Math.round(med.utilizationPct * 100)) : 0;
   document.getElementById('mediation-bar').innerHTML = med
-    ? `<strong>Mediação semanal compartilhada entre irmãos:</strong> ${med.plannedMediationMinutesThisWeek} / ${med.weeklyMediationMinutesCap} min (${pct(med.utilizationPct)})`
+    ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+         <strong>Dedicação semanal compartilhada entre irmãos</strong>
+         <span class="muted">${med.plannedMediationMinutesThisWeek} / ${med.weeklyMediationMinutesCap} min (${medPct}%)</span>
+       </div>
+       <div class="progress-bar-track"><div class="progress-bar-fill" style="width:${medPct}%;"></div></div>`
     : '<span class="muted">Nenhum responsável configurado.</span>';
 
   const grid = document.getElementById('students-grid');
   grid.innerHTML = dash.students
     .map(
-      (st) => `
+      (st) => {
+        const idbPct = Math.round(st.baseMastery.idb * 100);
+        const consPct = Math.round(st.baseMastery.consolidatedPct * 100);
+        const firstSkill = st.nextActions.find((a) => a.skillKey)?.skillKey || '';
+        return `
       <article class="card">
         <div class="section-header" style="margin-bottom:0.25rem">
-          <h3>${st.displayName} (${st.gradeLevel}º ano)</h3>
+          <h3 style="margin:0;font-size:1.15rem;">${escapeHtml(st.displayName)} · ${st.gradeLevel}º ano</h3>
           <span class="pill">${st.mode === 'FULL_HOMESCHOOL' ? 'Homeschooling' : 'Contraturno'}</span>
         </div>
         <div class="metrics-row">
           <div class="metric-box">
-            <span class="metric-label">IDB (Anel 1)</span>
-            <span class="metric-value">${pct(st.baseMastery.idb)}</span>
-            <span class="muted">Consolidado: ${pct(st.baseMastery.consolidatedPct)}</span>
+            <span class="metric-label">Domínio da base</span>
+            <span class="metric-value">${idbPct}%</span>
+            <div class="progress-bar-track"><div class="progress-bar-fill" style="width:${idbPct}%;"></div></div>
+            <span class="muted" style="font-size:0.78rem;">Consolidado: ${consPct}%</span>
           </div>
           <div class="metric-box">
             <span class="metric-label">Consistência (4 sem.)</span>
             <span class="metric-value">${pct(st.consistency4Weeks.consistencyPct)}</span>
-            <span class="muted">${st.consistency4Weeks.completedBlocks}/${st.consistency4Weeks.plannedBlocks} blocos · ${st.consistency4Weeks.excludedDaysCount} folgas</span>
+            <span class="muted" style="font-size:0.78rem;">${st.consistency4Weeks.completedBlocks}/${st.consistency4Weeks.plannedBlocks} aulas · ${st.lessonsReadCount || 0} lida(s) · ${st.consistency4Weeks.excludedDaysCount} folgas</span>
           </div>
         </div>
-        <strong>Próximas ações (1–3)</strong>
+        <strong style="font-size:0.88rem;color:var(--primary);">Próximos passos na trilha</strong>
         <ul class="actions-list">
           ${st.nextActions
-            .map((a) => `<li><strong>${a.title}</strong><div class="muted">${a.description}</div></li>`)
+            .map((a) => `<li><strong>${escapeHtml(a.title)}</strong><div class="muted" style="font-size:0.83rem;">${escapeHtml(a.description)}</div></li>`)
             .join('')}
         </ul>
-        <div style="margin-top:0.75rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
-          <button type="button" class="btn-secondary btn-gen-report" data-st="${st.studentId}">Gerar portfólio</button>
-          <button type="button" class="btn-secondary btn-pdf-report" data-st="${st.studentId}">Exportar PDF</button>
+        ${
+          st.pendingQuestions && st.pendingQuestions.length > 0
+            ? `<div class="lesson-callout" style="margin-top:0.85rem;background:var(--amber-soft);border-left-color:var(--amber);">
+                <strong style="font-size:0.86rem;color:var(--amber);">❓ Dúvidas anotadas no caderno</strong>
+                ${st.pendingQuestions
+                  .map(
+                    (q) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-top:0.35rem;flex-wrap:wrap;font-size:0.84rem;">
+                      <span><strong>${escapeHtml(q.skillTitle)}:</strong> ${escapeHtml(q.questionsText)}</span>
+                      <button type="button" class="btn-secondary btn-continue-trail" data-st="${escapeHtml(st.studentId)}" data-skill="${escapeHtml(q.skillKey)}" style="padding:0.2rem 0.55rem;font-size:0.76rem;">Abrir aula →</button>
+                    </div>`,
+                  )
+                  .join('')}
+              </div>`
+            : ''
+        }
+        <div style="margin-top:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+          <button type="button" class="btn-accent btn-continue-trail" data-st="${st.studentId}" data-skill="${firstSkill}">Continuar trilha →</button>
+          <button type="button" class="btn-secondary btn-gen-report" data-st="${st.studentId}">Portfólio</button>
+          <button type="button" class="btn-secondary btn-pdf-report" data-st="${st.studentId}">PDF</button>
         </div>
         ${
           st.weeklyDigestCount > 0
-            ? `<p class="muted">+ ${st.weeklyDigestCount} item(ns) agrupados no resumo semanal.</p>`
+            ? `<p class="muted" style="margin-bottom:0;">+ ${st.weeklyDigestCount} item(ns) no resumo semanal.</p>`
             : ''
         }
       </article>
-    `,
+    `;
+      },
     )
     .join('');
 
+  grid.querySelectorAll('.btn-continue-trail').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      trackTelemetry('action_clicked', { action: 'continue_trail' }, btn.dataset.st);
+      switchTab('study');
+      if (studyView) void studyView.loadStudy(btn.dataset.st, btn.dataset.skill || null);
+    });
+  });
+
   grid.querySelectorAll('.btn-gen-report').forEach((btn) => {
     btn.addEventListener('click', () => {
+      trackTelemetry('action_clicked', { action: 'generate_report' }, btn.dataset.st);
       void generateReportForStudent(btn.dataset.st, false);
     });
   });
   grid.querySelectorAll('.btn-pdf-report').forEach((btn) => {
     btn.addEventListener('click', () => {
+      trackTelemetry('action_clicked', { action: 'export_pdf_report' }, btn.dataset.st);
       void generateReportForStudent(btn.dataset.st, true);
     });
   });
@@ -185,8 +282,8 @@ async function loadMilestones(studentId) {
     ${map.milestones
       .map(
         (m) => `
-        <button class="milestone-btn" data-skill="${m.skillKey}" data-cv="${map.curriculumVersionId}">
-          <span><strong>${m.skillKey}</strong> · ${m.targetGrade}º ano (${m.axis})</span>
+        <button class="milestone-btn" data-skill="${escapeHtml(m.skillKey)}" data-title="${escapeHtml(m.title || m.skillKey)}" data-cv="${escapeHtml(map.curriculumVersionId)}">
+          <span><strong>${escapeHtml(m.title || m.skillKey)}</strong> · ${m.targetGrade}º ano (${escapeHtml(m.axis)})</span>
           ${statePill(m.masteryState)}
         </button>
       `,
@@ -194,29 +291,30 @@ async function loadMilestones(studentId) {
       .join('')}
   `;
   listEl.querySelectorAll('.milestone-btn').forEach((btn) => {
-    btn.addEventListener('click', () => loadMediationCard(btn.dataset.cv, btn.dataset.skill));
+    btn.addEventListener('click', () => loadMediationCard(btn.dataset.cv, btn.dataset.skill, btn.dataset.title));
   });
 }
 
-async function loadMediationCard(cvId, skillKey) {
+async function loadMediationCard(cvId, skillKey, friendlyTitle) {
   const view = document.getElementById('mediation-card-view');
+  const label = escapeHtml(friendlyTitle || skillKey);
   try {
     const card = await apiFetch(
       `/v1/curriculum/${cvId}/mediation-cards/${encodeURIComponent(skillKey)}`,
     );
     view.innerHTML = `
-      <h3>Cartão de Mediação · ${card.skillKey}</h3>
-      <p><strong>O que dominar:</strong> ${card.whatToMaster}</p>
-      <p><strong>Resumo em 3 minutos:</strong> ${card.threeMinuteSummary}</p>
-      <p><strong>Como ajudar sem dar a resposta:</strong> ${card.howToHelpWithoutGivingAnswer}</p>
-      <p><strong>Quando procurar ajuda:</strong> ${card.whenToSeekHelp}</p>
+      <h3>Cartão de Mediação · ${label}</h3>
+      <p><strong>O que dominar:</strong> ${escapeHtml(card.whatToMaster)}</p>
+      <p><strong>Resumo em 3 minutos:</strong> ${escapeHtml(card.threeMinuteSummary)}</p>
+      <p><strong>Como ajudar sem dar a resposta:</strong> ${escapeHtml(card.howToHelpWithoutGivingAnswer)}</p>
+      <p><strong>Quando procurar ajuda:</strong> ${escapeHtml(card.whenToSeekHelp)}</p>
       <strong>Perguntas de verificação oral:</strong>
       <ul>${card.oralCheckQuestions
-        .map((q) => `<li><em>${q.question}</em><br/><span class="muted">Esperado: ${q.expectedAnswer}</span></li>`)
+        .map((q) => `<li><em>${escapeHtml(q.question)}</em><br/><span class="muted">Esperado: ${escapeHtml(q.expectedAnswer)}</span></li>`)
         .join('')}</ul>
     `;
   } catch {
-    view.innerHTML = `<p class="muted">Ainda não há Cartão de Mediação publicado para <strong>${skillKey}</strong>.</p>`;
+    view.innerHTML = `<p class="muted">Ainda não há Cartão de Mediação publicado para <strong>${label}</strong>.</p>`;
   }
 }
 
@@ -228,13 +326,13 @@ async function loadFluency(studentId) {
     ? '<span class="pill amber">Adaptação de leitura recomendada no Anel 2 (sem bloqueio)</span>'
     : '<span class="pill ok">Fluência dentro da faixa esperada</span>';
   el.innerHTML = `
-    <h3>Histórico PCPM</h3>
+    <h3>Histórico de Fluência (PCPM)</h3>
     <p>${rep.entries.length > 0 ? adaptBadge : '<span class="muted">Nenhuma leitura registrada ainda.</span>'}</p>
     <ul class="actions-list">
       ${rep.entries
         .map(
           (e) =>
-            `<li><strong>${e.textKey}</strong> — ${e.metrics.wcpm} PCPM (${pct(e.metrics.accuracyPct)} precisão) · ${e.metrics.band}</li>`,
+            `<li><strong>${escapeHtml(FLUENCY_TEXT_TITLES[e.textKey] || e.textKey)}</strong> — ${e.metrics.wcpm} PCPM (${pct(e.metrics.accuracyPct)} precisão) · ${escapeHtml(FLUENCY_BAND_LABELS[e.metrics.band] || e.metrics.band)}</li>`,
         )
         .join('')}
     </ul>
@@ -243,9 +341,19 @@ async function loadFluency(studentId) {
 
 function populateStudentSelectors() {
   const optionsHtml = ctx.students
-    .map((s) => `<option value="${s.id}">${s.displayName} (${s.gradeLevel}º ano)</option>`)
+    .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.displayName)} (${s.gradeLevel}º ano)</option>`)
     .join('');
-  for (const id of ['milestone-student-select', 'fluency-student-select', 'study-student-select']) {
+  for (const id of [
+    'milestone-student-select',
+    'fluency-student-select',
+    'study-student-select',
+    'writing-student-select',
+    'phase2-student-select',
+    'phase3-student-select',
+    'pin-set-student-select',
+    'pin-login-student-select',
+    'lgpd-erase-student-select',
+  ]) {
     const sel = document.getElementById(id);
     if (sel) sel.innerHTML = optionsHtml;
   }
@@ -264,6 +372,11 @@ async function refreshAllViews() {
     loadFluency(firstId),
     studyView ? studyView.loadStudy(firstId, null) : Promise.resolve(),
     planView ? planView.loadPlan() : Promise.resolve(),
+    writingView ? writingView.loadWriting(firstId) : Promise.resolve(),
+    libraryView ? libraryView.loadLibrary() : Promise.resolve(),
+    phase2View ? phase2View.loadPhase2(firstId) : Promise.resolve(),
+    phase3View ? phase3View.loadPhase3(firstId) : Promise.resolve(),
+    settingsView ? settingsView.loadSettings() : Promise.resolve(),
   ]);
 }
 
@@ -273,6 +386,18 @@ function switchTab(tabName) {
   });
   document.querySelectorAll('.tab-panel').forEach((p) => {
     p.classList.toggle('active', p.id === `tab-${tabName}`);
+  });
+  if (tabName === 'dashboard' && ctx) {
+    void loadDashboard();
+  }
+}
+
+function switchSubTab(subTabId) {
+  document.querySelectorAll('.subtab').forEach((t) => {
+    t.classList.toggle('active', t.dataset.subtab === subTabId);
+  });
+  document.querySelectorAll('.subtab-panel').forEach((p) => {
+    p.classList.toggle('active', p.id === subTabId);
   });
 }
 
@@ -326,11 +451,61 @@ async function init() {
     apiFetch,
     statePill,
     onAfterSync: () => refreshAllViews(),
+    onOpenMaterial: (skillKey) => {
+      switchTab('library');
+      if (libraryView) void libraryView.openForSkill(skillKey);
+    },
+  });
+  libraryView = initLibraryView({
+    getCtx,
+    apiFetch,
+  });
+  phase2View = initPhase2View({
+    getCtx,
+    apiFetch,
+  });
+  phase3View = initPhase3View({
+    getCtx,
+    apiFetch,
+    onOpenMaterial: (skillKey) => {
+      switchTab('library');
+      if (libraryView) void libraryView.openForSkill(skillKey);
+    },
+  });
+  settingsView = initSettingsView({
+    getCtx,
+    apiFetch,
+    setChildMode: (childToken, studentId) => {
+      if (!guardianTokenBackup) guardianTokenBackup = ctx.token;
+      ctx = { ...ctx, token: childToken, activeChildId: studentId };
+      switchTab('study');
+      if (studyView) void studyView.loadStudy(studentId, null);
+    },
+    exitChildMode: () => {
+      if (guardianTokenBackup) {
+        ctx = { ...ctx, token: guardianTokenBackup, activeChildId: null };
+        guardianTokenBackup = null;
+      }
+      void refreshAllViews();
+    },
+    onStudentErased: async (erasedId) => {
+      ctx = { ...ctx, students: ctx.students.filter((s) => s.id !== erasedId) };
+      await refreshAllViews();
+    },
   });
   planView = initPlanView({
     getCtx,
     apiFetch,
     onPlanChanged: () => loadDashboard(),
+    onOpenLesson: (studentId, skillKey) => {
+      switchTab('study');
+      if (studyView) void studyView.loadStudy(studentId, skillKey);
+    },
+  });
+  writingView = initWritingView({
+    getCtx,
+    apiFetch,
+    onUpdated: () => loadDashboard(),
   });
   initOnboardingView({
     onFamilyCreated: async (created) => {
@@ -388,6 +563,9 @@ async function init() {
   document.querySelectorAll('.tab').forEach((tab) => {
     tab.addEventListener('click', () => switchTab(tab.dataset.tab));
   });
+  document.querySelectorAll('.subtab').forEach((subtab) => {
+    subtab.addEventListener('click', () => switchSubTab(subtab.dataset.subtab));
+  });
 
   startAutoSync(getCtx, () => refreshAllViews());
   await notifySyncStatus();
@@ -398,6 +576,6 @@ init().catch((err) => {
   console.error(err);
   document.body.insertAdjacentHTML(
     'afterbegin',
-    `<div class="banner">Erro ao carregar aplicação: ${err.message}</div>`,
+    `<div class="banner">Erro ao carregar aplicação: ${escapeHtml(err.message)}</div>`,
   );
 });

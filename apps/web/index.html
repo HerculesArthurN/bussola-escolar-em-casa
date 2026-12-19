@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bússola Acadêmica — Painel Parental</title>
+  <title>Bússola Acadêmica — Guia de Estudo Familiar</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -12,66 +12,165 @@
       <span class="logo">🧭</span>
       <div>
         <h1>Bússola Acadêmica</h1>
-        <p class="subtitle">GPS Educacional Familiar · Base Inegociável (Anel 1)</p>
+        <p class="subtitle">Guia de estudo passo a passo para alunos e famílias</p>
       </div>
     </div>
     <div class="topbar-right">
+      <nav class="tabs" aria-label="Navegação principal">
+        <button class="tab active" data-tab="dashboard">Início</button>
+        <button class="tab" data-tab="study">Trilha de Estudo</button>
+        <button class="tab" data-tab="library">Biblioteca</button>
+        <button class="tab" data-tab="plan">Rotina &amp; Plano</button>
+        <button class="tab" data-tab="more">Mais Recursos</button>
+      </nav>
       <div class="sync-status-wrap">
-        <span id="sync-status-badge" class="pill ok">Online · 0 pendentes</span>
+        <span id="sync-status-badge" class="pill ok">Online</span>
         <button id="btn-sync-now" type="button" class="btn-secondary hidden">Sincronizar</button>
       </div>
-      <nav class="tabs" aria-label="Navegação principal">
-        <button class="tab active" data-tab="dashboard">Painel Semanal</button>
-        <button class="tab" data-tab="study">Estudar</button>
-        <button class="tab" data-tab="plan">Plano</button>
-        <button class="tab" data-tab="milestones">Marcos &amp; Mediação</button>
-        <button class="tab" data-tab="fluency">Fluência (PCPM)</button>
-        <button class="tab" data-tab="onboarding">Cadastro</button>
-      </nav>
     </div>
   </header>
 
   <main class="container">
     <section id="banner-pending" class="banner hidden" role="alert"></section>
+    <section id="child-mode-banner" class="banner banner-flex hidden">
+      <span><strong>Modo Estudante ativo:</strong> acesso restrito ao perfil do aluno selecionado.</span>
+      <button type="button" id="btn-exit-child-mode" class="btn-secondary">Sair do Modo Estudante</button>
+    </section>
 
-    <!-- ABA 1: PAINEL SEMANAL "SEM RUÍDO" -->
+    <!-- ABA 1: INÍCIO (PAINEL "SEM RUÍDO") -->
     <section id="tab-dashboard" class="tab-panel active">
       <div class="section-header">
-        <h2>Visão Multi-Filhos &amp; Mediação Compartilhada</h2>
-        <div style="display:flex;gap:0.5rem;align-items:center;">
-          <button type="button" id="btn-print-dashboard" class="btn-secondary">Exportar PDF (Painel)</button>
+        <div>
+          <h2>Painel da Família</h2>
+          <p class="muted" style="margin:0.15rem 0 0;">Acompanhe a trilha de cada filho e continue exatamente de onde parou.</p>
+        </div>
+        <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+          <button type="button" id="btn-print-dashboard" class="btn-secondary">Exportar PDF</button>
           <span id="ref-date" class="pill"></span>
         </div>
       </div>
 
-      <div id="mediation-bar" class="card mediation-card"></div>
+      <div id="mediation-bar" class="card"></div>
       <div id="students-grid" class="students-grid"></div>
     </section>
 
-    <!-- ABA 2: ESTUDAR (TRILHA, DIAGNÓSTICO E OFFLINE-FIRST) -->
+    <!-- ABA 2: TRILHA DE ESTUDO (CAMINHO VISUAL + AULA EM 3 PASSOS) -->
     <section id="tab-study" class="tab-panel">
       <div class="section-header">
-        <h2>Trilha &amp; Atividades do Estudante</h2>
-        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+        <div>
+          <h2>Trilha de Estudo Guiada</h2>
+          <p class="muted" style="margin:0.15rem 0 0;">1. Leia e entenda a aula · 2. Pratique com apoio · 3. Confira seu domínio</p>
+        </div>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
           <select id="study-student-select" aria-label="Selecionar estudante"></select>
-          <select id="study-context-select" aria-label="Contexto de estudo">
+          <select id="study-context-select" aria-label="Contexto de prática" class="hidden">
             <option value="PRACTICE">Prática Guiada</option>
             <option value="CHECKPOINT">Checkpoint</option>
-            <option value="DIAGNOSTIC">Diagnóstico de Entrada</option>
+            <option value="DIAGNOSTIC">Diagnóstico</option>
             <option value="REVIEW">Revisão</option>
           </select>
         </div>
       </div>
-      <div class="split-layout">
-        <div id="study-skills-list" class="card"></div>
-        <div id="study-runner" class="card"></div>
+      <div class="trail-layout">
+        <aside id="study-skills-list" class="card"></aside>
+        <section id="study-runner" class="card">
+          <p class="muted">Carregando trilha de aprendizado...</p>
+        </section>
       </div>
     </section>
 
-    <!-- ABA 3: PLANO FAMILIAR E CALENDÁRIO -->
+    <!-- ABA 3: BIBLIOTECA & MATERIAIS DE APOIO -->
+    <section id="tab-library" class="tab-panel">
+      <div class="section-header">
+        <div>
+          <h2>Biblioteca &amp; Materiais de Apoio</h2>
+          <p class="muted" style="margin:0.15rem 0 0;">Guias de estudo, leituras em voz alta, exemplos resolvidos, planos de aula e acervo da família.</p>
+        </div>
+      </div>
+      <div class="card" style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+        <select id="library-audience" aria-label="Público-alvo">
+          <option value="">Todos os públicos</option>
+          <option value="STUDENT">Alunos (guias e leitura)</option>
+          <option value="PARENT">Pais e responsáveis</option>
+          <option value="TEACHER">Professores e tutores</option>
+        </select>
+        <select id="library-subject" aria-label="Disciplina">
+          <option value="">Todas as disciplinas</option>
+          <option value="PORTUGUES">Português</option>
+          <option value="MATEMATICA">Matemática</option>
+          <option value="FISICA">Física</option>
+          <option value="QUIMICA">Química</option>
+          <option value="BIOLOGIA">Biologia</option>
+          <option value="HISTORIA">História</option>
+          <option value="GEOGRAFIA">Geografia</option>
+          <option value="FILOSOFIA">Filosofia</option>
+          <option value="SOCIOLOGIA">Sociologia</option>
+          <option value="INGLES">Inglês</option>
+          <option value="GERAL">Geral / Rotina</option>
+        </select>
+        <select id="library-grade" aria-label="Série">
+          <option value="">Todas as séries</option>
+          <option value="1">1º ano</option>
+          <option value="2">2º ano</option>
+          <option value="3">3º ano</option>
+          <option value="4">4º ano</option>
+          <option value="5">5º ano</option>
+          <option value="6">6º ano</option>
+          <option value="7">7º ano</option>
+          <option value="8">8º ano</option>
+          <option value="9">9º ano</option>
+          <option value="10">Ensino Médio</option>
+        </select>
+        <select id="library-type" aria-label="Tipo de material">
+          <option value="">Todos os tipos</option>
+          <option value="STUDY_GUIDE">Guia de estudo</option>
+          <option value="READING_TEXT">Texto de leitura</option>
+          <option value="WORKED_EXAMPLES">Exemplos resolvidos</option>
+          <option value="PARENT_GUIDE">Guia dos pais</option>
+          <option value="TEACHER_PLAN">Plano de aula</option>
+          <option value="BOOK_RECOMMENDATION">Indicação de livros</option>
+          <option value="EXTERNAL_LINK">Portal externo</option>
+        </select>
+        <input id="library-search" type="search" placeholder="Buscar por tema, aula ou palavra-chave..." style="flex:1;min-width:200px;" />
+      </div>
+
+      <div class="split-layout">
+        <div id="library-list" class="card"></div>
+        <div id="library-reader" class="card">
+          <h3>Leitor Didático</h3>
+          <p class="muted">Selecione um material ao lado para ler o conteúdo completo, imprimir ou abrir a referência.</p>
+        </div>
+      </div>
+
+      <details class="card">
+        <summary style="cursor:pointer;font-weight:600;color:var(--primary);">+ Adicionar material próprio da família (livro, link ou guia)</summary>
+        <form id="library-create-form" class="form-card" style="margin-top:0.85rem;">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.5rem;">
+            <label>Título<input type="text" name="title" required placeholder="Ex.: Apostila de Frações" /></label>
+            <label>Público<select name="audience"><option value="STUDENT">Aluno</option><option value="PARENT">Pais</option><option value="TEACHER">Professor/Tutor</option><option value="ALL">Todos</option></select></label>
+            <label>Disciplina<select name="subject"><option value="PORTUGUES">Português</option><option value="MATEMATICA">Matemática</option><option value="GERAL">Geral</option></select></label>
+            <label>Tipo<select name="materialType"><option value="STUDY_GUIDE">Guia de estudo</option><option value="READING_TEXT">Leitura</option><option value="BOOK_RECOMMENDATION">Livro</option><option value="EXTERNAL_LINK">Link externo</option><option value="PARENT_GUIDE">Guia dos pais</option><option value="TEACHER_PLAN">Plano de aula</option></select></label>
+            <label>Série (opcional)<input type="number" name="targetGrade" min="1" max="13" placeholder="1 a 9" /></label>
+            <label>Habilidade (opcional)<input type="text" name="skillKey" placeholder="Ex.: MAT.EF05.NUM.FRACOES" /></label>
+          </div>
+          <label>Resumo curto<input type="text" name="summary" required placeholder="O que este material ensina ou referencia?" /></label>
+          <label>Conteúdo / anotações<textarea name="bodyMarkdown" rows="4" required style="width:100%;"></textarea></label>
+          <label>Link externo (opcional)<input type="url" name="externalUrl" placeholder="https://..." /></label>
+          <div style="display:flex;gap:0.75rem;align-items:center;">
+            <button type="submit" class="btn-primary">Salvar no acervo</button>
+            <span id="library-create-feedback" class="muted"></span>
+          </div>
+        </form>
+      </details>
+    </section>
+
+    <!-- ABA 4: ROTINA & PLANO -->
     <section id="tab-plan" class="tab-panel">
       <div class="section-header">
-        <h2>Plano Semanal &amp; Folgas Neutras</h2>
+        <div>
+          <h2>Rotina &amp; Plano Semanal</h2>
+          <p class="muted" style="margin:0.15rem 0 0;">Organize a semana respeitando a capacidade da família e declare folgas sem culpa.</p>
+        </div>
       </div>
       <div id="plan-mediation-summary" class="card"></div>
       <div class="split-layout">
@@ -80,7 +179,7 @@
         </div>
         <div>
           <form id="calendar-form" class="card form-card">
-            <h3>Declarar Folga / Evento de Calendário</h3>
+            <h3 style="margin-top:0;">Declarar Folga ou Férias</h3>
             <label>
               Aplicar para
               <select id="calendar-student-select" name="studentId">
@@ -90,120 +189,299 @@
             <label>
               Tipo
               <select name="kind" required>
-                <option value="DAY_OFF">Folga do dia (DAY_OFF)</option>
-                <option value="VACATION">Férias (VACATION)</option>
-                <option value="ILLNESS">Saúde (ILLNESS)</option>
-                <option value="TRAVEL">Viagem (TRAVEL)</option>
+                <option value="DAY_OFF">Folga do dia</option>
+                <option value="VACATION">Férias</option>
+                <option value="ILLNESS">Saúde / descanso</option>
+                <option value="TRAVEL">Viagem</option>
               </select>
             </label>
-            <label>
-              Data início
-              <input type="date" name="dateFrom" required />
-            </label>
-            <label>
-              Data fim
-              <input type="date" name="dateTo" required />
-            </label>
+            <label>Data início<input type="date" name="dateFrom" required /></label>
+            <label>Data fim<input type="date" name="dateTo" required /></label>
             <button type="submit" class="btn-primary">Salvar folga e replanejar</button>
           </form>
           <div class="card">
-            <h3>Folgas Registradas</h3>
+            <h3 style="margin-top:0;">Folgas Registradas</h3>
             <div id="calendar-events-list"></div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ABA 4: MAPA DE MARCOS E CARTÃO DE MEDIAÇÃO -->
-    <section id="tab-milestones" class="tab-panel">
-      <div class="section-header">
-        <h2>Mapa de Marcos (Anel 1 · 1º ao 5º ano)</h2>
-        <select id="milestone-student-select" aria-label="Selecionar estudante"></select>
+    <!-- ABA 5: MAIS RECURSOS (SUB-ABAS ORGANIZADAS) -->
+    <section id="tab-more" class="tab-panel">
+      <div class="subtabs" role="tablist" aria-label="Recursos adicionais">
+        <button class="subtab active" data-subtab="sub-milestones">Marcos &amp; Fluência</button>
+        <button class="subtab" data-subtab="sub-writing">Redação (6º–9º)</button>
+        <button class="subtab" data-subtab="sub-phase2">Projetos, Simulados &amp; Tutores</button>
+        <button class="subtab" data-subtab="sub-phase3">Vestibular &amp; Reforço</button>
+        <button class="subtab" data-subtab="sub-settings">Família &amp; Configurações</button>
       </div>
-      <div class="split-layout">
-        <div id="milestones-list" class="card"></div>
-        <div id="mediation-card-view" class="card">
-          <p class="muted">Selecione um marco para abrir o Cartão de Mediação Parental (3 minutos).</p>
+
+      <!-- SUB: MARCOS & FLUÊNCIA -->
+      <div id="sub-milestones" class="subtab-panel active">
+        <div class="section-header">
+          <h2>Mapa de Marcos &amp; Cartões de Mediação</h2>
+          <select id="milestone-student-select" aria-label="Selecionar estudante"></select>
         </div>
-      </div>
-    </section>
-
-    <!-- ABA 5: FLUÊNCIA LEITORA (PCPM) -->
-    <section id="tab-fluency" class="tab-panel">
-      <div class="section-header">
-        <h2>Protocolo de Fluência Leitora (PCPM · 1 min, sem áudio)</h2>
-        <select id="fluency-student-select" aria-label="Selecionar estudante"></select>
-      </div>
-      <div class="split-layout">
-        <form id="fluency-form" class="card form-card">
-          <h3>Registrar Leitura de 1 Minuto</h3>
-          <label>
-            Texto calibrado
-            <select name="text_key" required>
-              <option value="FLU.EF01.GATO">1º ano — O gato e a bola</option>
-              <option value="FLU.EF02.HORTA">2º ano — A horta da vovó</option>
-              <option value="FLU.EF03.RIO" selected>3º ano — A viagem do rio</option>
-              <option value="FLU.EF04.ESTRELAS">4º ano — Mapa das estrelas</option>
-              <option value="FLU.EF05.ABELHAS">5º ano — O trabalho das abelhas</option>
-            </select>
-          </label>
-          <label>
-            Palavras lidas
-            <input type="number" name="words_read" min="1" max="300" value="78" required />
-          </label>
-          <label>
-            Erros / omissões
-            <input type="number" name="errors" min="0" max="100" value="4" required />
-          </label>
-          <label>
-            Duração (segundos)
-            <input type="number" name="duration_sec" min="10" max="300" value="60" required />
-          </label>
-          <button type="submit" class="btn-primary">Salvar leitura via Sync</button>
-          <p id="fluency-feedback" class="muted"></p>
-        </form>
-        <div id="fluency-history" class="card"></div>
-      </div>
-    </section>
-
-    <!-- ABA 6: ONBOARDING FAMILIAR E CONSENTIMENTO LGPD/ECA -->
-    <section id="tab-onboarding" class="tab-panel">
-      <div class="section-header">
-        <h2>Cadastro Familiar Multi-Filhos (LGPD / ECA Digital)</h2>
-        <button type="button" id="btn-reset-demo" class="btn-secondary">Usar família demo</button>
-      </div>
-      <form id="onboarding-form" class="card form-card">
-        <label>
-          Capacidade semanal de mediação do responsável (minutos)
-          <input type="number" name="weeklyMediationMinutes" min="0" max="10080" value="360" required />
-        </label>
-
-        <h3>Estudantes</h3>
-        <div id="onboarding-students-list"></div>
-        <button type="button" id="btn-add-student-row" class="btn-secondary" style="margin-bottom:1rem;">+ Adicionar outro filho</button>
-
-        <div class="card" style="background:var(--bg);">
-          <label style="display:flex;gap:0.5rem;align-items:flex-start;margin:0;">
-            <input type="checkbox" name="consentAccepted" required style="width:auto;margin-top:0.2rem;" />
-            <span>
-              Declaro que sou o responsável legal e registro consentimento explícito (LGPD / ECA Digital, Política 2026.1) para o acompanhamento pedagógico dos menores cadastrados, ciente de que nenhum dado clínico é coletado.
-            </span>
-          </label>
+        <div class="split-layout">
+          <div id="milestones-list" class="card"></div>
+          <div id="mediation-card-view" class="card">
+            <p class="muted">Selecione um marco para abrir o Cartão de Mediação Parental (3 minutos).</p>
+          </div>
         </div>
 
-        <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
-          <button type="submit" class="btn-primary">Cadastrar família e iniciar plano</button>
-          <span id="onboarding-feedback" class="muted"></span>
+        <div class="section-header" style="margin-top:1.5rem;">
+          <h2>Fluência Leitora (PCPM · 1 min, sem gravação)</h2>
+          <select id="fluency-student-select" aria-label="Selecionar estudante"></select>
         </div>
-      </form>
+        <div class="split-layout">
+          <form id="fluency-form" class="card form-card">
+            <h3 style="margin-top:0;">Registrar Leitura de 1 Minuto</h3>
+            <label>
+              Texto calibrado
+              <select name="text_key" required>
+                <option value="FLU.EF01.GATO">1º ano — O gato e a bola</option>
+                <option value="FLU.EF02.HORTA">2º ano — A horta da vovó</option>
+                <option value="FLU.EF03.RIO" selected>3º ano — A viagem do rio</option>
+                <option value="FLU.EF04.ESTRELAS">4º ano — Mapa das estrelas</option>
+                <option value="FLU.EF05.ABELHAS">5º ano — O trabalho das abelhas</option>
+              </select>
+            </label>
+            <label>Palavras lidas<input type="number" name="words_read" min="1" max="300" value="78" required /></label>
+            <label>Erros / omissões<input type="number" name="errors" min="0" max="100" value="4" required /></label>
+            <label>Duração (segundos)<input type="number" name="duration_sec" min="10" max="300" value="60" required /></label>
+            <button type="submit" class="btn-primary">Salvar leitura</button>
+            <p id="fluency-feedback" class="muted"></p>
+          </form>
+          <div id="fluency-history" class="card"></div>
+        </div>
+      </div>
+
+      <!-- SUB: REDAÇÃO ARGUMENTATIVA (6º–9º) -->
+      <div id="sub-writing" class="subtab-panel">
+        <div class="section-header">
+          <h2>Produção Textual Argumentativa (6º–9º ano)</h2>
+          <select id="writing-student-select" aria-label="Selecionar estudante"></select>
+        </div>
+        <div class="split-layout">
+          <form id="writing-form" class="card form-card">
+            <label>Proposta de redação<select id="writing-prompt-select" name="promptKey"></select></label>
+            <div id="writing-prompt-box" class="lesson-callout" style="margin:0 0 0.75rem;"></div>
+            <label>
+              Seu texto
+              <textarea id="writing-draft-input" name="draftText" rows="8" placeholder="Escreva aqui sua produção argumentativa..." required style="width:100%;"></textarea>
+            </label>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+              <span id="writing-word-counter" class="muted">0 palavra(s)</span>
+              <button type="submit" class="btn-primary">Enviar redação</button>
+            </div>
+            <span id="writing-feedback" class="muted"></span>
+          </form>
+          <div class="card">
+            <h3 style="margin-top:0;">Histórico e Avaliação por Rubrica (0–20)</h3>
+            <div id="writing-submissions-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB: ANEL 2, 3, SIMULADOS E TUTORES -->
+      <div id="sub-phase2" class="subtab-panel">
+        <div class="section-header">
+          <h2>Projetos Livres (Anel 3), Simulados &amp; Tutores</h2>
+          <select id="phase2-student-select" aria-label="Selecionar estudante"></select>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0;">Simulados Cronometrados &amp; Análise de Erro</h3>
+          <form id="sim-start-form" style="display:grid;gap:0.6rem;margin-bottom:0.85rem;">
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+              <input type="text" name="title" value="Simulado Formativo" required style="flex:1;min-width:180px;" />
+              <label style="margin:0;">Minutos <input type="number" name="timeLimitMin" min="1" max="180" value="15" style="width:70px;" /></label>
+              <label style="margin:0;">Itens <input type="number" name="itemLimit" min="1" max="20" value="6" style="width:65px;" /></label>
+            </div>
+            <div style="display:flex;gap:0.7rem;flex-wrap:wrap;font-size:0.85rem;">
+              <label><input type="checkbox" name="subjects" value="PORTUGUES" checked style="width:auto;" /> Português</label>
+              <label><input type="checkbox" name="subjects" value="MATEMATICA" checked style="width:auto;" /> Matemática</label>
+              <label><input type="checkbox" name="subjects" value="FISICA" checked style="width:auto;" /> Física</label>
+              <label><input type="checkbox" name="subjects" value="QUIMICA" style="width:auto;" /> Química</label>
+              <label><input type="checkbox" name="subjects" value="BIOLOGIA" style="width:auto;" /> Biologia</label>
+              <label><input type="checkbox" name="subjects" value="HISTORIA" style="width:auto;" /> História</label>
+              <label><input type="checkbox" name="subjects" value="GEOGRAFIA" style="width:auto;" /> Geografia</label>
+              <label><input type="checkbox" name="subjects" value="FILOSOFIA" style="width:auto;" /> Filosofia</label>
+              <label><input type="checkbox" name="subjects" value="SOCIOLOGIA" style="width:auto;" /> Sociologia</label>
+              <label><input type="checkbox" name="subjects" value="INGLES" style="width:auto;" /> Inglês</label>
+            </div>
+            <button type="submit" class="btn-primary" style="width:fit-content;">Iniciar simulado</button>
+          </form>
+          <div id="sim-runner"></div>
+          <h4 style="margin:1rem 0 0.4rem;">Histórico de simulados</h4>
+          <div id="sim-history"></div>
+        </div>
+        <div class="split-layout">
+          <div class="card">
+            <h3 style="margin-top:0;">Anel 3 — Projetos &amp; Interesses Livres</h3>
+            <p class="muted" style="font-size:0.85rem;">Zero alertas e sem impacto no IDB.</p>
+            <form id="ring3-form" style="display:grid;gap:0.45rem;margin-bottom:0.85rem;">
+              <input type="text" name="title" placeholder="Ex.: Aprender violão clássico" required />
+              <select name="category">
+                <option value="MUSIC">Música</option>
+                <option value="ARTS">Artes</option>
+                <option value="SPORTS">Esportes</option>
+                <option value="MAKER">Maker / Robótica</option>
+                <option value="LANGUAGES">Idiomas</option>
+                <option value="NATURE">Natureza</option>
+                <option value="VALUES">Valores / Voluntariado</option>
+                <option value="OTHER">Outro</option>
+              </select>
+              <input type="text" name="description" placeholder="Descrição breve (opcional)" />
+              <button type="submit" class="btn-secondary">Criar projeto livre</button>
+            </form>
+            <div id="ring3-list"></div>
+          </div>
+          <div class="card">
+            <h3 style="margin-top:0;">Tutores Convidados</h3>
+            <form id="tutor-form" style="display:grid;gap:0.45rem;margin-bottom:0.85rem;">
+              <input type="text" name="tutorAuthSubject" placeholder="Ex.: tutor|prof-joao@email.com" required />
+              <input type="text" name="subjects" placeholder="Disciplinas (ex.: FISICA, MATEMATICA)" required />
+              <label style="margin:0;">Validade (dias) <input type="number" name="expiresInDays" min="1" max="365" value="30" style="width:80px;" /></label>
+              <button type="submit" class="btn-secondary">Conceder acesso ao tutor</button>
+            </form>
+            <div id="tutor-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB: VESTIBULAR & REFORÇO -->
+      <div id="sub-phase3" class="subtab-panel">
+        <div class="section-header">
+          <h2>Vestibular / SiSU, Redação C1–C5 &amp; Reforço Adaptativo</h2>
+          <select id="phase3-student-select" aria-label="Selecionar estudante"></select>
+        </div>
+        <div class="split-layout">
+          <form id="exam-profile-form" class="card form-card">
+            <h3 style="margin-top:0;">Pesos por Curso (SiSU / Vestibular Próprio)</h3>
+            <label>Preset rápido<select id="exam-preset-select"></select></label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.45rem;">
+              <label>Exame<input type="text" name="examName" value="ENEM / SiSU" required /></label>
+              <label>Curso alvo<input type="text" name="courseName" value="Medicina" required /></label>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:0.35rem;font-size:0.82rem;">
+              <label>Ling.<input type="number" name="w_languages" min="0" max="10" step="0.5" value="2" /></label>
+              <label>Mat.<input type="number" name="w_math" min="0" max="10" step="0.5" value="2" /></label>
+              <label>Nat.<input type="number" name="w_nature" min="0" max="10" step="0.5" value="4" /></label>
+              <label>Hum.<input type="number" name="w_humanities" min="0" max="10" step="0.5" value="2" /></label>
+              <label>Red.<input type="number" name="w_essay" min="0" max="10" step="0.5" value="4" /></label>
+            </div>
+            <label>Nota de corte alvo<input type="number" name="targetCutoff" min="300" max="1000" value="790" /></label>
+            <button type="submit" class="btn-primary">Salvar perfil e recalcular faixa</button>
+          </form>
+          <div class="card">
+            <h3 style="margin-top:0;">Estimativa de Faixa Ponderada</h3>
+            <div id="exam-estimate-box"></div>
+          </div>
+        </div>
+        <div class="split-layout">
+          <div class="card">
+            <h3 style="margin-top:0;">Correção Assistida ENEM (C1–C5)</h3>
+            <form id="enem-essay-form" class="form-card" style="margin-bottom:0.85rem;">
+              <textarea name="essayText" rows="6" placeholder="Cole ou escreva a dissertação argumentativa (mín. 50 caracteres)..." required style="width:100%;"></textarea>
+              <button type="submit" class="btn-primary" style="width:fit-content;">Avaliar C1–C5 (assistida)</button>
+            </form>
+            <div id="enem-essay-list"></div>
+          </div>
+          <div class="card">
+            <h3 style="margin-top:0;">Lista Adaptativa de Reforço</h3>
+            <p class="muted" style="font-size:0.85rem;">Priorizada pelo padrão de erros em simulados, prática e habilidades em risco.</p>
+            <div id="reinforcement-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB: FAMÍLIA & CONFIGURAÇÕES -->
+      <div id="sub-settings" class="subtab-panel">
+        <div class="section-header">
+          <h2>Família, Acessibilidade &amp; Privacidade</h2>
+          <button type="button" id="btn-reset-demo" class="btn-secondary">Usar família demo</button>
+        </div>
+
+        <div class="split-layout">
+          <div class="card">
+            <h3 style="margin-top:0;">Acessibilidade (RNF-06)</h3>
+            <div class="checkbox-row" style="flex-direction:column;align-items:flex-start;gap:0.6rem;">
+              <label><input type="checkbox" id="a11y-dyslexia" /> Modo Dislexia (fonte e espaçamento ampliados)</label>
+              <label><input type="checkbox" id="a11y-contrast" /> Alto Contraste (WCAG AA)</label>
+              <label><input type="checkbox" id="a11y-focus" /> Modo Foco (menos estímulos visuais)</label>
+            </div>
+          </div>
+          <div class="card">
+            <div class="section-header" style="margin-bottom:0.4rem;">
+              <h3 style="margin:0;">Telemetria (§9.4)</h3>
+              <button type="button" id="btn-refresh-telemetry" class="btn-secondary">Atualizar</button>
+            </div>
+            <div id="settings-telemetry-box"><p class="muted">Clique em Atualizar para consultar os eventos registrados.</p></div>
+          </div>
+        </div>
+
+        <div class="split-layout">
+          <div class="card">
+            <h3 style="margin-top:0;">PIN Infantil &amp; Modo Estudante</h3>
+            <form id="settings-pin-set-form" class="form-card" style="margin-bottom:0.85rem;">
+              <label>Estudante<select id="pin-set-student-select" name="studentId"></select></label>
+              <label>Definir / redefinir PIN (4–6 dígitos)<input type="password" name="pin" pattern="\d{4,6}" minlength="4" maxlength="6" required placeholder="Ex.: 1234" /></label>
+              <button type="submit" class="btn-secondary">Salvar PIN</button>
+              <span id="settings-pin-set-feedback" class="muted" style="margin-left:0.5rem;"></span>
+            </form>
+            <form id="settings-pin-login-form" class="form-card" style="border-top:1px solid var(--border);padding-top:0.75rem;">
+              <label>Entrar como estudante<select id="pin-login-student-select" name="studentId"></select></label>
+              <label>PIN<input type="password" name="pin" pattern="\d{4,6}" minlength="4" maxlength="6" required placeholder="PIN do aluno" /></label>
+              <button type="submit" class="btn-primary">Ativar Modo Estudante</button>
+              <span id="settings-pin-login-feedback" class="muted" style="margin-left:0.5rem;"></span>
+            </form>
+          </div>
+          <div class="card" style="border-color:#f3b4b0;">
+            <h3 style="margin-top:0;color:var(--red);">Exclusão LGPD (Crypto-Shredding)</h3>
+            <p class="muted" style="font-size:0.85rem;">Remove permanentemente os dados do menor e destrói a chave KMS associada.</p>
+            <form id="settings-lgpd-erase-form" class="form-card">
+              <label>Estudante<select id="lgpd-erase-student-select" name="studentId"></select></label>
+              <label style="display:flex;gap:0.4rem;align-items:flex-start;font-weight:500;">
+                <input type="checkbox" required style="width:auto;margin-top:0.2rem;" />
+                <span>Confirmo que desejo excluir definitivamente este estudante.</span>
+              </label>
+              <button type="submit" class="btn-secondary" style="color:var(--red);border-color:var(--red);">Excluir dados do menor</button>
+              <span id="settings-lgpd-feedback" class="muted" style="display:block;margin-top:0.4rem;"></span>
+            </form>
+          </div>
+        </div>
+
+        <details class="card">
+          <summary style="cursor:pointer;font-weight:600;color:var(--primary);">+ Cadastrar nova família multi-filhos (LGPD / ECA Digital)</summary>
+          <form id="onboarding-form" class="form-card" style="margin-top:1rem;">
+            <label>
+              Capacidade semanal de mediação do responsável (minutos)
+              <input type="number" name="weeklyMediationMinutes" min="0" max="10080" value="360" required />
+            </label>
+            <h3>Estudantes</h3>
+            <div id="onboarding-students-list"></div>
+            <button type="button" id="btn-add-student-row" class="btn-secondary" style="margin-bottom:1rem;">+ Adicionar outro filho</button>
+            <div class="card" style="background:var(--bg);">
+              <label style="display:flex;gap:0.5rem;align-items:flex-start;margin:0;font-weight:400;">
+                <input type="checkbox" name="consentAccepted" required style="width:auto;margin-top:0.2rem;" />
+                <span>Declaro que sou o responsável legal e registro consentimento explícito (LGPD / ECA Digital, Política 2026.1) para o acompanhamento pedagógico dos menores cadastrados.</span>
+              </label>
+            </div>
+            <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
+              <button type="submit" class="btn-primary">Cadastrar família e iniciar plano</button>
+              <span id="onboarding-feedback" class="muted"></span>
+            </div>
+          </form>
+        </details>
+      </div>
     </section>
   </main>
 
-  <!-- MODAL OBRIGATÓRIO DE RESOLUÇÃO DE PLANO INVIÁVEL -->
   <div id="plan-resolution-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="plan-modal-title">
     <div class="modal-card card">
       <h3 id="plan-modal-title">Resolução Explícita de Cronograma (3 Opções)</h3>
-      <p class="muted">A carga planejada excedeu a disponibilidade declarada. Escolha uma das 3 opções para destravar o replanejamento sem cortes silenciosos:</p>
+      <p class="muted">A carga planejada excedeu a disponibilidade declarada. Escolha uma das 3 opções:</p>
       <div id="plan-resolution-options"></div>
     </div>
   </div>

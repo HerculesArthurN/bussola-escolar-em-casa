@@ -1,4 +1,34 @@
-export function initPlanView({ getCtx, apiFetch, onPlanChanged }) {
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+const BLOCK_TYPE_LABEL = {
+  NEW_CONTENT: 'Aula nova',
+  REVIEW: 'Revisão',
+  DETOUR: 'Reforço guiado',
+  SCHOOL_SYNC: 'Contraturno',
+  FREE_RHYTHM: 'Ritmo livre',
+};
+
+const PLAN_OPTION_LABELS = {
+  EXTEND_DEADLINE: 'Estender prazo',
+  DEFER_SKILLS: 'Adiar habilidades',
+  INCREASE_CAPACITY: 'Ampliar disponibilidade',
+};
+
+const CALENDAR_KIND_LABELS = {
+  DAY_OFF: 'Folga do dia',
+  VACATION: 'Férias',
+  ILLNESS: 'Saúde / descanso',
+  TRAVEL: 'Viagem',
+};
+
+export function initPlanView({ getCtx, apiFetch, onPlanChanged, onOpenLesson }) {
   const medSummary = document.getElementById('plan-mediation-summary');
   const plansGrid = document.getElementById('plan-students-grid');
   const calForm = document.getElementById('calendar-form');
@@ -18,10 +48,10 @@ export function initPlanView({ getCtx, apiFetch, onPlanChanged }) {
       .map(
         (opt) => `
         <div class="card" style="margin-bottom:0.5rem">
-          <strong>${opt.kind}</strong>
-          <p class="muted" style="margin:0.25rem 0 0.5rem">${opt.summary}</p>
-          <button type="button" class="btn-primary btn-choose-resolution" data-run="${pending.runId}" data-kind="${opt.kind}">
-            Escolher ${opt.kind}
+          <strong>${escapeHtml(PLAN_OPTION_LABELS[opt.kind] || opt.kind)}</strong>
+          <p class="muted" style="margin:0.25rem 0 0.5rem">${escapeHtml(opt.summary)}</p>
+          <button type="button" class="btn-primary btn-choose-resolution" data-run="${escapeHtml(pending.runId)}" data-kind="${escapeHtml(opt.kind)}">
+            Escolher: ${escapeHtml(PLAN_OPTION_LABELS[opt.kind] || opt.kind)}
           </button>
         </div>
       `,
@@ -59,7 +89,7 @@ export function initPlanView({ getCtx, apiFetch, onPlanChanged }) {
         return `
           <article class="card">
             <div class="section-header" style="margin-bottom:0.5rem">
-              <h3>${st.displayName} (${st.gradeLevel}º ano)</h3>
+              <h3>${escapeHtml(st.displayName)} (${st.gradeLevel}º ano)</h3>
               <span class="pill">${st.activePlan ? `Plano v${st.activePlan.version}` : 'Sem plano ativo'}</span>
             </div>
             ${
@@ -69,9 +99,18 @@ export function initPlanView({ getCtx, apiFetch, onPlanChanged }) {
                     ${weekBlocks
                       .map(
                         (b) => `
-                        <li>
-                          <strong>${b.scheduledDate}</strong> · ${b.blockType} ${b.skillKey ? `(${b.skillKey})` : ''}
-                          <span class="pill ${b.completed ? 'ok' : ''}">${b.completed ? 'Concluído' : `${b.plannedMinutes} min`}</span>
+                        <li style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                          <span>
+                            <strong>${escapeHtml(b.scheduledDate)}</strong> · ${escapeHtml(BLOCK_TYPE_LABEL[b.blockType] || b.blockType)}${b.skillTitle || b.skillKey ? `: ${escapeHtml(b.skillTitle || b.skillKey)}` : ''}
+                          </span>
+                          <span style="display:inline-flex;gap:0.35rem;align-items:center;">
+                            <span class="pill ${b.completed ? 'ok' : ''}">${b.completed ? 'Concluído' : `${b.plannedMinutes} min`}</span>
+                            ${
+                              b.skillKey && onOpenLesson
+                                ? `<button type="button" class="btn-secondary btn-open-plan-lesson" data-st="${escapeHtml(st.studentId)}" data-skill="${escapeHtml(b.skillKey)}" style="padding:0.2rem 0.55rem;font-size:0.78rem;">Abrir aula →</button>`
+                                : ''
+                            }
+                          </span>
                         </li>
                       `,
                       )
@@ -83,6 +122,12 @@ export function initPlanView({ getCtx, apiFetch, onPlanChanged }) {
       })
       .join('');
 
+    plansGrid.querySelectorAll('.btn-open-plan-lesson').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (onOpenLesson) onOpenLesson(btn.dataset.st, btn.dataset.skill);
+      });
+    });
+
     calList.innerHTML =
       data.calendarEvents.length === 0
         ? '<p class="muted">Nenhuma folga declarada.</p>'
@@ -92,7 +137,7 @@ export function initPlanView({ getCtx, apiFetch, onPlanChanged }) {
                 (ev) => `
                 <li>
                   <div>
-                    <strong>${ev.kind}</strong> (${ev.dateFrom} a ${ev.dateTo})
+                    <strong>${escapeHtml(CALENDAR_KIND_LABELS[ev.kind] || ev.kind)}</strong> (${escapeHtml(ev.dateFrom)} a ${escapeHtml(ev.dateTo)})
                     ${ev.cancelled ? '<span class="pill">Cancelada</span>' : ''}
                   </div>
                   ${

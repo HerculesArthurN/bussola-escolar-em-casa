@@ -30,11 +30,18 @@ export function initOnboardingView({ onFamilyCreated, onResetDemo }) {
         <label>
           Série (Ano)
           <select name="gradeLevel" required>
-            <option value="1">1º ano</option>
-            <option value="2">2º ano</option>
-            <option value="3" selected>3º ano</option>
-            <option value="4">4º ano</option>
-            <option value="5">5º ano</option>
+            <option value="1">1º ano (Fund. I)</option>
+            <option value="2">2º ano (Fund. I)</option>
+            <option value="3" selected>3º ano (Fund. I)</option>
+            <option value="4">4º ano (Fund. I)</option>
+            <option value="5">5º ano (Fund. I)</option>
+            <option value="6">6º ano (Fund. II)</option>
+            <option value="7">7º ano (Fund. II)</option>
+            <option value="8">8º ano (Fund. II)</option>
+            <option value="9">9º ano (Fund. II)</option>
+            <option value="10">1º ano (Ensino Médio)</option>
+            <option value="11">2º ano (Ensino Médio)</option>
+            <option value="12">3º ano (Ensino Médio)</option>
           </select>
         </label>
         <label>

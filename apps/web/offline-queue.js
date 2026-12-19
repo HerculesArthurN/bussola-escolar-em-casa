@@ -165,13 +165,17 @@ export async function flushOfflineQueue(getAuthCtx, onSynced) {
 
   try {
     const batch = pending.slice(0, 500);
+    const headers = {
+      'content-type': 'application/json',
+      'x-account-id': auth.accountId,
+      'x-family-id': auth.familyId,
+    };
+    if (auth.token) {
+      headers['authorization'] = `Bearer ${auth.token}`;
+    }
     const res = await fetch('/v1/sync/events', {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-account-id': auth.accountId,
-        'x-family-id': auth.familyId,
-      },
+      headers,
       body: JSON.stringify({
         device_id: getDeviceId(),
         device_clock_at_send: new Date().toISOString(),
