@@ -11,11 +11,11 @@ O projeto organiza o núcleo de domínio, projeção de estado, planejamento de 
 - **Motor de Domínio (`packages/domain-engine`):** Avaliação de tentativas e evidências, cálculo de estados de domínio por habilidade, controle de pré-requisitos, migração curricular e métricas de progresso.
 - **Projetor de Estado (`packages/projector`):** Processamento de eventos e atualização consistente das projeções de acompanhamento em banco relacional.
 - **Planejador de Estudos (`packages/planner`):** Agendamento semanal de sessões, calendário, ajustes manuais e organização da carga de estudos.
-- **Pedagogia (`packages/pedagogy`):** Seed piloto do Anel 1 (20 habilidades de Português e Matemática do 1º–5º ano, 100 itens publicados e 20 cartões de mediação), Mapa de Marcos e Fluência Leitora (PCPM).
+- **Pedagogia & Biblioteca (`packages/pedagogy`):** Anel 1 (1º–9º ano, 36 habilidades) + Anel 2 (8 disciplinas, 8 habilidades e arestas `SOFT`), **54 materiais didáticos oficiais** (+ acervo familiar), Mapa de Marcos, Fluência Leitora (PCPM), Redação Argumentativa (6º–9º), Projetos Livres (Anel 3), Simulados Cronometrados, Pesos SiSU/Vestibulares, Redação ENEM (C1–C5) e Lista Adaptativa de Reforço.
 - **Relatórios (`packages/reports`):** Geração de snapshot HTML imutável do Portfólio Familiar com digest SHA-256.
-- **Camada de API (`packages/api`):** Endpoints para onboarding familiar com consentimento, sincronização offline-first, trilha/itens, overrides manuais, calendário/planos, alertas e painel parental.
-- **Interface Web (`apps/web`):** Aplicação vanilla JS com 6 abas (Painel Semanal, Estudar, Plano, Marcos & Mediação, Fluência PCPM e Cadastro), fila offline em IndexedDB (`offline-queue.js`), Service Worker (`sw.js`) e exportação de portfólio/PDF via `@media print`.
-- **Migrações de Banco de Dados (`db/migrations`):** Esquema SQL versionado e testes automatizados de banco em ambiente local.
+- **Camada de API (`packages/api`):** Endpoints REST `/v1` com adaptador PostgreSQL gerenciado (`DATABASE_URL` / `pg.Pool`) + RLS por `family_id`, autenticação JWT HS256, PIN infantil com lockout, conta de Tutor Convidado com revogação imediata, exclusão LGPD com crypto-shredding KMS, telemetria (§9.4) e auditoria de acesso a menores (RNF-02).
+- **Interface Web (`apps/web`):** Aplicação vanilla JS com **5 abas principais** (*Início*, *Trilha de Estudo* com aula em 3 passos + Caderno de Aula + flashcard + áudio `pt-BR`, *Biblioteca*, *Rotina & Plano* e *Mais Recursos* com **5 sub-abas**), títulos humanos em todo o app, modos de acessibilidade RNF-06 (Dislexia, Alto Contraste, Foco), fila offline em IndexedDB e **Service Worker v3** (cache offline de aulas e biblioteca).
+- **Migrações de Banco de Dados (`db/migrations`):** 11 migrações SQL versionadas (`0001`–`0011`, incluindo `0011_lesson_notebook_and_reading_progress.sql`) com RLS, partições `HASH` e testes automatizados.
 
 ## Tech Stack
 
@@ -43,7 +43,11 @@ O projeto organiza o núcleo de domínio, projeção de estado, planejamento de 
    pnpm install
    ```
 
-3. (Opcional) Caso adicione variáveis de ambiente no futuro, copie o template `.env.example` para `.env` e preencha os valores locais. Atualmente, os testes e módulos locais executam sem variáveis de ambiente obrigatórias.
+3. **Execução em produção (Docker + PostgreSQL 16):** copie `.env.example` para `.env`, ajuste `POSTGRES_PASSWORD` e `JWT_SECRET`, e execute:
+   ```bash
+   docker compose up --build
+   ```
+   Em desenvolvimento local sem `DATABASE_URL`, o servidor usa PGlite automaticamente sem variáveis obrigatórias.
 
 4. Execute a verificação de tipos e a suíte completa de testes:
    ```bash
@@ -64,7 +68,12 @@ O projeto organiza o núcleo de domínio, projeção de estado, planejamento de 
 | `pnpm run test:flows` | Executa os testes dos fluxos de onboarding, trilha, override e calendário |
 | `pnpm run test:pedagogy` | Executa os testes do seed Anel 1, marcos, mediação e fluência PCPM |
 | `pnpm run test:reports` | Executa os testes de geração de portfólio imutável |
-| `pnpm test` | Executa `typecheck` e todas as suítes de teste em sequência |
+| `pnpm run test:prod` | Adaptador Postgres, RLS, JWT, PIN infantil, KMS/LGPD e telemetria §9.4 |
+| `pnpm run test:phase15` | Anel 1 (6º–9º ano) e redação argumentativa com rubrica |
+| `pnpm run test:materials` | Biblioteca Didática, filtros, RBAC infantil e RLS familiar |
+| `pnpm run test:phase2` | Anel 2, Anel 3, simulados cronometrados e tutor convidado |
+| `pnpm run test:phase3` | Pesos SiSU, estimativa de faixa, ENEM C1–C5 e reforço adaptativo |
+| `pnpm test` | Executa `typecheck` e todas as 13 suítes de teste em sequência |
 
 ### Principais Rotas da API (`/v1`)
 
@@ -72,9 +81,15 @@ O projeto organiza o núcleo de domínio, projeção de estado, planejamento de 
 - `POST /v1/sync/events` e `GET /v1/sync/state` — Ingestão idempotente de lotes offline e projeção autoritativa
 - `GET /v1/families/:id/dashboard` — Painel semanal "Sem Ruído" (IDB, consistência, ações e mediação compartilhada)
 - `GET /v1/families/:id/plan`, `POST /v1/families/:id/calendar-events` e `POST /v1/families/:id/plan-runs/:runId/resolve` — Plano ativo, folgas neutras e resolução de inviabilidade
-- `GET /v1/students/:id/skills`, `GET /v1/students/:id/next-items` e `POST /v1/students/:id/gating-overrides` — Trilha, próximos itens e liberação manual
+- `GET /v1/students/:id/skills`, `GET /v1/students/:id/lessons/:skillKey`, `PUT /v1/students/:id/lessons/:skillKey/note`, `GET /v1/students/:id/next-items` e `POST /v1/students/:id/gating-overrides` — Trilha guiada, aula didática completa, caderno/progresso de leitura, próximos itens e liberação manual
 - `GET /v1/students/:id/milestones`, `GET /v1/students/:id/fluency` e `GET /v1/curriculum/:versionId/mediation-cards/:skillKey` — Marcos, fluência PCPM e cartões de mediação
 - `GET/POST /v1/students/:id/reports` e `POST /v1/families/:id/alerts/:alertId/ack` — Snapshots de portfólio e reconhecimento de alertas
+- `POST /v1/auth/token`, `POST /v1/auth/child-pin`, `POST /v1/auth/tutor-token`, `POST /v1/students/:id/pin` e `DELETE /v1/students/:id` — Auth JWT/PIN/Tutor e exclusão LGPD + KMS
+- `POST /v1/telemetry/events` e `GET /v1/families/:id/telemetry/summary` — Telemetria (§9.4)
+- `GET/POST /v1/materials` e `DELETE /v1/materials/:id` — Biblioteca & Materiais de Apoio
+- `GET /v1/pedagogy/writing-prompts`, `GET/POST /v1/students/:id/writing-submissions` e `POST .../evaluate` — Redação Argumentativa (6º–9º)
+- `GET/POST /v1/students/:id/ring3-projects`, `GET/POST /v1/students/:id/simulations` e `GET/POST /v1/students/:id/tutors` — Fase 2
+- `GET /v1/vestibular/presets`, `GET/POST /v1/students/:id/exam-profiles`, `GET /v1/students/:id/exam-estimate`, `GET/POST /v1/students/:id/enem-essays` e `GET /v1/students/:id/reinforcement-list` — Fase 3
 
 ## Estrutura do Projeto
 
